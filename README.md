@@ -1,5 +1,7 @@
 # The eye in two numbers
 
+**Try it live:** [Live eye solve](https://claude.ai/artifact/YXJp4evgV4bvfXKSHq9wzL)
+
 ## Formulation
 
 The eye is a camera on a ball joint, with a wiper over the lens.
