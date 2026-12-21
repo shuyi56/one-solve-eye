@@ -1,4 +1,4 @@
-"""Reproduces the fixed-corner run reported on 2026-12-21 06:57 (Emberwood corners_cf.py energy=0 attach=1, commit 07cfc64):
+"""Reproduces the fixed-corner reference run of 2026-12-21:
 width 25.60 mm, upper peak +1.24 mm toward the ear, lower low point -1.60 mm (nasal), inner run off the ball 8.93 mm,
 edge lengths 35.91 / 31.47 / 31.93 mm. reference_edges.npz is that run's own output."""
 import json, os, sys

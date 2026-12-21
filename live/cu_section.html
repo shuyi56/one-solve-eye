@@ -1,0 +1,11 @@
+
+<section id="cuSec"><h2>Close-up: the real skin and iris, ray traced once</h2>
+<p style="color:var(--mute);font-size:14px;margin:-4px 0 10px">The eye is our latest build: the face fitted to the CT skull, with both lids from the one-solve lid stage, its own eyeball (12.1 mm radius, cornea apex 12.9 mm from the centre, iris 11.8 mm across) and the lashes its lid edges give.</p>
+<div class="row" style="margin-bottom:8px"><button data-cu="live" aria-pressed="true">Live, from the trace</button><button data-cu="traced" aria-pressed="false">The trace itself</button><button data-cu="unfold" aria-pressed="false">3D structure, pulled apart</button></div>
+<div class="row" style="margin-bottom:8px"><span style="align-self:center;color:var(--mute);font-size:14px">Traced by</span><button data-src="cy" aria-pressed="false" style="display:none">Blender Cycles</button><button data-src="rt" aria-pressed="true">Our skin tracer</button></div>
+<div style="border-radius:14px;overflow:hidden;background:#1a1216"><canvas id="cuCv" style="cursor:crosshair;touch-action:none;aspect-ratio:3/2"></canvas></div>
+<div id="cuUnfold" style="display:none;margin-top:6px"><div class="grid"><label>Pull apart<output></output><input type="range" id="cuEx" min="0" max="2" step=".01" value="1"></label></div>
+<div class="row"><button id="cuWire" aria-pressed="true">Show the mesh lines</button></div>
+<p style="color:var(--mute);font-size:14px;margin:6px 0 0">From front to back: lashes, skin, tear meniscus, cornea, iris, white of the eye with its vessels.</p></div>
+<div style="font-size:14px;color:var(--mute);padding:8px 2px 4px"><span id="cuHud">Loading the traced head…</span></div>
+</section>

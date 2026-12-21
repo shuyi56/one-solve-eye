@@ -1,6 +1,20 @@
 # The eye in two numbers
 
+**Try it live:** [Live eye solve](https://claude.ai/artifact/YXJp4evgV4bvfXKSHq9wzL)
+
 ## Formulation
+
+The eye is a camera on a ball joint, with a wiper over the lens.
+
+- **The camera sets the size.** The cornea (43 D) and lens (19 D) together give 58.6 D, which focuses at 24.4 mm, so
+  the ball's radius is about 12.2 mm (Gullstrand schematic eye). The eye grows until the image is sharp.
+- **Pressure keeps it a sphere.** The eye's inner pressure p_i against its wall tension holds the shape:
+  T_wall = p_i R / 2.
+- **The ball joint.** The camera turns about its own centre, which maps the sphere onto itself. The socket and the lid
+  corners, fixed in bone, do not move.
+- **The wiper.** Each lid edge is a taut line pressed on the ball. Every line on a sphere bends toward the centre by
+  1/R, so the edge presses evenly along its whole length (p = T / R) and wipes the whole lens. Its shape within the
+  surface comes from the sideways balance below.
 
 The eyeball is a sphere of radius R = 12.23 mm. Each lid edge is a line under tension T, pulled sideways within the
 ball's surface by the lid sheet with force N per unit length:
@@ -21,6 +35,17 @@ The shut line is where the upper and lower pockets meet, set by the gaze limits:
 
     m = R (θ_up − θ_down) = 12.23 × (27.7° − 46.7°) × π/180 = −4.06 mm
 
+**Why the shape is forced.** Each lid is a tight washing line pulled across a ball and tied at two posts. It can only
+lie in a circle, and the only thing left to choose is how far it tilts about the line between the posts.
+
+- The posts (corners) are fixed by bone.
+- Even tension makes the line a circle.
+- Turning the eye leaves the ball where it was, so gaze changes nothing but the target height.
+- The lower lid is the shortest line between the corners, and the upper lid must meet it at the shut line.
+- Lashes, the fold and the tear lake hang off that circle, and the iris pleats off the pupil's ring.
+
+That leaves no free knob to hide an error. A wrong result points to a wrong input.
+
 ## Solver
 
 The lid's height over the pupil, h(t), rises steadily with t, so each target is a bisection:
@@ -29,7 +54,7 @@ The lid's height over the pupil, h(t), rises steadily with t, so each target is 
 - lower lid: h = −5.63 mm (MRD2)
 - shut line: h = −4.06 mm
 
-Three searches, 1.0 s in Python (`eye.py`; 6.3 s in the original Emberwood code).
+Three searches, 1.0 s in Python (eye.py).
 
 ## Implications
 
@@ -54,6 +79,39 @@ From the geometry alone:
   looking up and grows looking down (4.4 and 7.8 mm, against 6.1 at rest).
 - **Crow's feet** run out radially from the outer corner, across the closing muscle's ring of fibres.
 - **The other eye** is the mirror image.
+- **The iris pattern follows from the iris being a flat ring that the pupil stretches.** The outer edge is fixed at the
+  limbus, a = 5.85 mm (white-to-white 11.71 ± 0.42 mm, PubMed 15778595); the pupil radius p moves between about 1 and
+  4.5 mm (diameter under 2 to about 9 mm). Taking the simplest even map from one pupil size to another,
+
+      r' = a − (a − r)(a − p')/(a − p)
+
+  the ring's width scales by (a − p')/(a − p) and a circle at radius r stretches by r'/r, most at the pupil and not at
+  all at the root. Three consequences (derived), each matching a published feature:
+  - lines along radii stay radial at every pupil size, so the stroma's ridges and vessels run straight from root to
+    pupil;
+  - when the pupil narrows, circles near the pupil shrink most (by 1.5/4 from wide open to small), so the tissue there
+    pleats into fine radial folds, the scalloped ruff at the pupil's edge (radial folds of Schwalbe);
+  - when the pupil widens, the ring narrows (4.35 mm wide at p = 1.5 to 1.85 mm at p = 4, a 0.43 squeeze), so it folds
+    the other way, into concentric contraction furrows.
+  The collarette (the boundary between the sphincter's inner zone and the dilator's, a remnant of the fetal pupillary
+  membrane) and the crypts beside it are published anatomy, not derived here.
+- **Ray tracing is a few closed-form tests a ray, with no mesh.** Every part is a sphere, a plane or a ring, so:
+  - a camera ray meets the ball in one quadratic, |o + s d − c|² = R²;
+  - the hit point x shows the white or iris only if it lies between the two lid planes, n_up · x < d_up and
+    n_low · x > d_low (two dot products); otherwise the ray has hit lid skin;
+  - the cornea is a second sphere (radius 7.7 mm, Gullstrand), so the bend to the iris is one more quadratic and
+    Snell's law;
+  - the iris is a flat ring: one ray-plane test and a radius check, and the pupil's size enters by pulling the hit
+    radius back through the map above, r = a − (a − r')(a − p)/(a − p'), so a pupil change rewrites no texture;
+  - a shadow ray toward a light uses the same two plane tests, so the lids' shadow on the ball is exact.
+  Gaze needs no new geometry: the sphere is unchanged by the turn, so the ray is turned into the eye's frame instead
+  (one 3 × 3 matrix a frame), and a blink changes only the two plane normals, n = cos t w + sin t v, from the table.
+  There is nothing to rebuild or skin between frames and no acceleration structure to refit. The other eye reuses
+  the same planes mirrored. Lashes are the only part that needs per-strand geometry.
+  Once the lid is given thickness (1.84 mm) and the fold rolls off its edge, the skin is no longer a plane: it is
+  traced as a distance field marched around the closed-form ball, with the opening still the same plane test. Measured
+  in software on the CPU (headless Chromium, SwiftShader, no GPU), both eyes with one ray and one shadow ray a pixel
+  take 54 ms at 534 × 267 and 175 ms at 1068 × 534; the lid lookups take 0.1 ms of that.
 
 With one extra number each: corner spacing (bone), the shut line (gaze limits), crease height, lash length, the
 epicanthal fold (nasal bridge height), single against double lid (whether the skin is anchored at the crease), eye
@@ -102,9 +160,8 @@ The whole solver is [`eye.py`](eye.py): 86 lines, numpy only. It holds the circl
 ### Input
 
 `FRAME.json`, a few numbers in mm: the ball's centre `c` and radius `R`, the inner corner `en` and outer corner `ex` in
-the head's frame, and `side` (+1 or -1). [`tests/data/eye_frame.json`](tests/data/eye_frame.json) is the Emberwood head's
-right eye, read from the eye stage that `tools/solvers/face/eye_region.py` wrote (the ball is a sphere fitted to the eye
-mesh, and the corners are the ends of the lid's wet row).
+the head's frame, and `side` (+1 or -1). [`tests/data/eye_frame.json`](tests/data/eye_frame.json) is a
+right eye: the ball is a sphere fitted to the eye mesh, and the corners are the ends of the lid's wet row.
 
 ### Output
 
@@ -113,13 +170,12 @@ edges and the shut seam. `frame()` returns the upper and lower edges for one bli
 
 ### Test
 
-`tests/test_reported.py` reproduces the run reported on 2026-12-21 (Emberwood `corners_cf.py energy=0 attach=1`, commit
-07cfc64). It checks that all three targets are hit, that the opening is 25.60 mm wide, that the upper peak sits +1.24 mm
+`tests/test_reported.py` reproduces the reference run of 2026-12-21. It checks that all three targets are hit, that the opening is 25.60 mm wide, that the upper peak sits +1.24 mm
 toward the ear, that the lower low point sits -1.60 mm toward the nose, that the inner run off the ball is 8.93 mm, and
 that the edge lengths are 35.91, 31.47 and 31.93 mm. It also checks that the edges match that run's own output
 (`tests/data/reference_edges.npz`): the difference is exactly 0.
 
-### Changes from the Emberwood code
+### Changes from the first implementation
 
 - **Speed:** points are mapped back to 3D in one array operation. That takes the solve from 6.3 s to 1.0 s, with the
   same edges.
@@ -131,7 +187,21 @@ that the edge lengths are 35.91, 31.47 and 31.93 mm. It also checks that the edg
 
 The upper peak sits toward the ear (measured: 0.35 mm toward the nose), the lower low point sits toward the nose
 (measured: toward the ear), and the inner run is 8.9 mm (measured: 6 to 6.5). The solve does not model the cornea's bulge
-under the lid or the lid's thickness. Research notes are in Emberwood's `docs/face/one-solve-eye.md`.
+under the lid or the lid's thickness.
+
+## Live page
+
+[`live/`](live/) is the source of the [Live eye solve](https://claude.ai/artifact/YXJp4evgV4bvfXKSHq9wzL) page. It runs
+the same model in the browser: the lid circles from one table of edge height against turn, gaze and blinks, squint and
+wide open, lashes and creases from the lid edges, a ray-traced view, and a close-up of a traced head (live view, the
+trace itself, a 3D unfold and crying on the eye).
+
+- `page.html` is the eye solve page. `cu_section.html` and `cu_part.js` are the close-up. `data/cu.json` (3.9 MB) holds
+  the close-up's prebuilt head, traces and iris bake.
+- `python3 live/build.py` writes `live/index.html`, one self-contained 4 MB file that opens offline.
+- `live/tests/` holds headless checks (Playwright with SwiftShader). Serve the folder with
+  `cd live && python3 -m http.server 8765`, then run, for example, `node tests/cu1.js`. The checks write screenshots
+  to /tmp.
 
 ### Run
 

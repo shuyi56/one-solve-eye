@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live eye solve</title>
+<meta name="claude:search" content="A live pair of eyes drawn from a small eyelid solve: each lid edge is a circle on the eyeball, looked up from a table every frame. The eyes follow the pointer, blink on their own and on click, and can wink, squint, open wide, dart around or cry. Sliders and presets generate other eyes, such as doe eyes, East Asian double or single lids, a baby's eye or a random one.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#221824;--panel:#2e2131;--ink:#f4eaf0;--mute:#c4b0bd;--line:#4a3650;--acc:#ff8a5c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:16px}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:8px 0 4px;font-weight:700}
+p.lead{margin:0 0 12px;color:var(--mute);max-width:70ch}
+#stage{position:relative;border-radius:14px;overflow:hidden;background:#d7a98f;cursor:crosshair;touch-action:none}
+canvas{display:block;width:100%}
+#cv{position:relative;z-index:1}#gl,#gpu{position:absolute;left:0;top:0;width:100%}
+#hud{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);padding:8px 2px 4px}
+#hud b{color:var(--ink);font-weight:600}
+section{margin-top:14px}
+h2{font-size:15px;font-weight:600;margin:0 0 6px;color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px Figtree,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--acc)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#2a140c}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:4px 20px}
+label{display:grid;grid-template-columns:1fr auto;align-items:center;font-size:14px;color:var(--mute);gap:0 8px}
+label output{color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{grid-column:1/-1;width:100%;height:32px;accent-color:var(--acc)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:0 28px}
+details{margin:18px 0 30px;border-top:1px solid var(--line);padding-top:10px;color:var(--mute);font-size:15px}
+summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:44px;display:flex;align-items:center}
+details li{margin:3px 0}
+a{color:var(--acc)}
+</style>
+</head>
+<body>
+<main>
+<h1>Live eye solve</h1>
+<p class="lead">Each eyelid edge is one circle on the eyeball. Its height over the pupil picks the circle from a table built once, so every frame is a lookup, not a solve. Move the pointer to be looked at, click to blink.</p>
+
+<div id="stage"><canvas id="cv"></canvas></div>
+<div id="hud">
+  <span>Lid solve <b id="hSolve">-</b> per frame</span>
+  <span>Whole frame <b id="hFrame">-</b></span>
+  <span>Lid table <b id="hTab">-</b>, built once per eye shape</span>
+  <span>Ray trace <b id="hGl">-</b></span>
+  <span id="hGaze">-</span>
+</div>
+
+<div class="cols">
+<div>
+<section><h2>Move</h2><div class="row" id="moves">
+  <button data-a="blink">Blink</button><button data-a="slow">Slow blink</button><button data-a="winkL">Wink left</button><button data-a="winkR">Wink right</button>
+</div></section>
+<section><h2>Hold</h2><div class="row" id="holds">
+  <button data-t="squint" aria-pressed="false">Squint</button><button data-t="wide" aria-pressed="false">Wide open</button><button data-t="cry" aria-pressed="false">Cry</button><button data-t="auto" aria-pressed="true">Blink by itself</button><button data-t="rtx" aria-pressed="true">RTX on</button>
+</div></section>
+<section><h2>Look</h2><div class="row" id="looks">
+  <button data-t="track" aria-pressed="true">Follow the pointer</button><button data-t="dart" aria-pressed="false">Look around</button>
+  <button data-l="up">Up</button><button data-l="down">Down</button><button data-l="left">Left</button><button data-l="right">Right</button>
+</div></section>
+</div>
+<div>
+<section><h2>Eye types</h2><div class="row" id="presets"></div></section>
+<section><h2>Age</h2><div class="row" id="ages"></div></section>
+<section><h2>Make an eye</h2><div class="row"><button id="rand">Random eye</button></div></section>
+</div>
+</div>
+
+<section><h2>Settings</h2><div class="grid" id="sliders"></div></section>
+
+<details>
+<summary>What is measured and what is guessed</summary>
+<ul>
+<li><b>The lids.</b> Each edge is a circle on the ball through the two corners, its plane turned about the corner line (eye.py's solve). One table of edge height against turn holds both lids. This page's lids match the stored solve to 0.001 mm at the upper peak, lower low point and shut line.</li>
+<li><b>Default eye.</b> Upper lid 3.65 mm and lower lid 5.63 mm from the pupil, opening 25.6 mm, inner corners 33.1 mm apart (PMC10371930). Eyeball 24.5 mm long (women 24.2 ± 1.5, PMC6882604). Corner tilt 3.5° (0 to 7 normal).</li>
+<li><b>Eye movement.</b> Limits up 27.7°, down 46.7°, toward the nose 44.4°, toward the ear 44.8°. Quick eye jumps take 21 ms + 2.2 ms per degree (the saccade main sequence). The upper lid follows the eye's height one to one (Becker and Fuchs 1988). The lower lid follows at 0.4, a guess.</li>
+<li><b>Blinks.</b> Down in 100 ms, up in 200 ms (Evinger 1991). About 17 a minute at rest, so one every 2 to 6 s here. Slow blink and wink timings are guesses.</li>
+<li><b>Shut line.</b> The lids meet 4.06 mm below the pupil centre. That it moves with the lower lid when the eye looks up or down is a guess, so the lids still meet in a blink at any gaze.</li>
+<li><b>Squint and wide open.</b> Squint: upper lid down 1.5 mm, lower up 2.0 (the crease model). Wide open: upper up 2.0, lower down 0.6, a guess.</li>
+<li><b>Lashes.</b> They grow on the seam, where the two lids were fused on the ball before birth (the eye paper, PMC5102278). So each lash is a fixed point of the edge, at a fixed share of its length, read once from the shut line, and none grow between the tear duct and the inner corner. 125 upper and 78 lower. Length 0.35 × the eye's width (Amador 2015), tapering with the opening, lower × 0.65. They leave along the lid, lift 60° and curl 50° away from the opening (guessed angles). They ride the lid edge, so they turn as it moves and mirror across the shut line. The paper's check: the upper tips point 14° up at rest and 31° looking 15° up.</li>
+<li><b>Shading.</b> The lids are drawn as skin over the ball, a mound one lid thickness (1.84 mm) bigger, lit from the upper left. The fold casts a shadow on the lid below it and catches light on its top. The lower lid's plate catches light under the lashes. This is painted light, not rendered.</li>
+<li><b>Crease and fold.</b> The crease is an arch over the upper edge, 9.5 mm above it by default (9 to 11, Putterman), to 3 mm past each corner. The fold holds the skin the edge travels from the shut line (7.7 mm at rest), folded at the crease in two layers, so its edge hangs half that travel below the crease (the eye paper; the fold setting scales it, 1 is the paper's). So the visible lid shrinks looking up and grows looking down. The fold is shaded as a roll of skin: dark in the crease's groove, lit on its rounded front, with a shadow on the lid under its edge. A crease height of 0 gives a single lid. The lower line sits 5 mm under the lower edge. Squint lines run out from the outer corner.</li>
+<li><b>Tears.</b> The tear rim along the lower lid has a 0.365 mm radius at rest (PMC1722770). Crying swells it until it spills at the lid's lowest point, and each blink squeezes out a drop. Drops speed up toward a top speed. Past a set speed the back turns pointed by the sliding-drop law (Le Grand 2005) and fast drops leave beads. Top speed and squint amount are guesses.</li>
+<li><b>Eye types.</b> Doe: upper 4.9, lower 6.2, flatter corner. East Asian: inner corners 35.2 apart, upper 3.47, lower 5.25, opening 24.4 (PMC10371930), crease 7 (6 to 8, PMC4536062), fuller fold, tilt 5.5° (the tilt is a guess). Monolid: the same with no crease. The standard shapes are settings of the same solve: round shows white under the iris (upper 4.6, lower 6.6), hooded has a low crease under a full fold, upturned and downturned tilt the corners +8.5° and −3° (normal 0 to 7), close-set and wide-set put the inner corners 28 and 38 mm apart (normal about 28 to 35). The shape values are picked inside or just past the normal ranges, not measured on people of each type.</li>
+<li><b>Age.</b> Eye length 16.2 mm at birth and 21.8 at 3 years (meta-analysis, PubMed 34116120). Opening 17 mm at birth, 24 at 2 and 27 at 14 years. Inner corners 20 mm apart at birth, 26 at 3 and 31 at 14 (Entokey normative data). Iris 10 mm at birth, adult size by 7. Lid heights are scaled with the opening, which is inferred. The 14-year eye length of 23.6 mm is inferred too.</li>
+<li><b>RTX on.</b> The same model, ray traced per pixel on the graphics card. Every lid line is a plane through the corner line, so a point's turn about that line says where it is: above the upper edge, in the opening, under the lower edge, past the fold's edge or at the crease. The lids are skin one lid thickness (1.84 mm) over the ball, cut away between the two lid planes. The fold is the paper's: the skin stored by the edge's travel from the shut line, hanging from the crease to half the travel below it. Rays are marched through that, with a shadow ray to the light, so the fold's shadow, the lids' shadow on the ball and the catchlight on the cornea come from the geometry. The fold's thickness (1.2 mm at full travel) and the cornea's radius (7.8 mm) are inputs. The resolution drops on slow devices to keep it real time.</li>
+<li><b>Iris pattern.</b> The iris is a flat ring fixed at the limbus. When the pupil changes size the tissue between moves evenly (the paper's map). That one map gives the pattern. The stretch around the ring near the pupil goes negative when the pupil is small, so fine radial pleats form there. The ring's width shrinks when the pupil is large, so concentric furrows form toward the edge. The collarette, 1.5 mm out from the pupil at rest and the iris's thickest ridge, rides the same map. The stroma's collagen runs in two crossing families of arcs, a lattice whose fibres keep their length, so they lean more as the ring narrows. Crypts are open cells of that lattice beside the collarette. The collarette's place and the crypts' place are published anatomy (Entokey). The arc lattice is from the older anatomy literature, and its count of 48 fibres and its lean are guesses.</li>
+<li><b>Not modelled.</b> The cornea's bulge under the lid, lid thickness, the fold over the inner corner, brows.</li>
+</ul>
+</details>
+</main>
+
+<script>
+{
+// ---------- the lid solve (port of corners_cf.pencil and blink_anim's table) ----------
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const len=a=>Math.hypot(a[0],a[1],a[2]),nrm=a=>mul(a,1/len(a)),TAU=2*Math.PI,D2R=Math.PI/180;
+function yAt(X){ // the edge's height over the pupil column (x = 0)
+  const o=X.map((_,i)=>i).sort((i,j)=>X[i][0]-X[j][0]);
+  if(X[o[0]][0]>=0)return X[o[0]][1];
+  for(let k=0;k<o.length-1;k++){const p=X[o[k]],q=X[o[k+1]];if(q[0]>=0)return p[1]+(0-p[0])/((q[0]-p[0])||1e-12)*(q[1]-p[1])}
+  return X[o[o.length-1]][1];
+}
+function pencil(en,ex,t,R,n){ // the lid edge in the plane through the corner line turned t: circle on the ball, straight runs to off-ball corners
+  const u=nrm(sub(ex,en)),m=mul(add(en,ex),.5),v=nrm(sub(m,mul(u,dot(u,m)))),w=cross(u,v);
+  const nn=add(mul(w,Math.cos(t)),mul(v,Math.sin(t))),d=dot(nn,en),cen=mul(nn,d),rho=Math.sqrt(Math.max(R*R-d*d,1e-9));
+  const e1=u,e2=cross(nn,e1),to2=q=>{const r=sub(q,cen);return[dot(r,e1),dot(r,e2)]};
+  const fr2=(a,b)=>[cen[0]+a*e1[0]+b*e2[0],cen[1]+a*e1[1]+b*e2[1],cen[2]+a*e1[2]+b*e2[2]];
+  const tang=(Q,s)=>{const dq=Math.hypot(Q[0],Q[1]);if(dq<=rho)return[Q[0]/dq*rho,Q[1]/dq*rho];
+    const a0=Math.atan2(Q[1],Q[0]),b0=Math.acos(rho/dq);return[rho*Math.cos(a0+s*b0),rho*Math.sin(a0+s*b0)]};
+  const A=to2(en),B=to2(ex),zmin=Math.min(en[2],ex[2])-.5;let best=null,bl=1e9;
+  for(const sA of[1,-1])for(const sB of[1,-1]){
+    const TA=tang(A,sA),TB=tang(B,sB),aA=Math.atan2(TA[1],TA[0]),aB=Math.atan2(TB[1],TB[0]),d0=(((aB-aA)%TAU)+TAU)%TAU;
+    for(const da of[d0,d0-TAU]){
+      const X=[en];for(let i=0;i<n;i++){const s=aA+da*i/(n-1);X.push(fr2(rho*Math.cos(s),rho*Math.sin(s)))}X.push(ex);
+      let ok=true,L=0;for(let i=0;i<X.length;i++){if(X[i][2]<=zmin){ok=false;break}if(i)L+=len(sub(X[i],X[i-1]))}
+      if(ok&&L<bl){best=X;bl=L} // the lid passes in front of the ball: the shortest such run
+    }
+  }
+  return best;
+}
+function lidTable(en,ex,R){ // edge height against turn. t has period pi, so one sweep holds both lids; cut where it wraps
+  let ts=[],ys=[];const N=720;for(let i=0;i<N;i++){const t=-Math.PI/2+Math.PI*i/N,X=pencil(en,ex,t,R,48);ts.push(t);ys.push(X?yAt(X):NaN)}
+  let k=0,dr=0;for(let i=0;i<N;i++){const d=ys[i]-ys[(i+1)%N];if(d>dr){dr=d;k=i+1}}
+  ts=ts.slice(k).concat(ts.slice(0,k).map(t=>t+Math.PI));ys=ys.slice(k).concat(ys.slice(0,k));
+  const T=[],Y=[];for(let i=0;i<N;i++)if(ys[i]===ys[i]&&(!Y.length||ys[i]>Y[Y.length-1])){T.push(ts[i]);Y.push(ys[i])}
+  return{ts:T,ys:Y};
+}
+function lookup(tab,y){ // binary search on the rising table, clamped at its ends
+  const{ts,ys}=tab,n=ys.length;if(y<=ys[0])return ts[0];if(y>=ys[n-1])return ts[n-1];
+  let lo=0,hi=n-1;while(hi-lo>1){const m=(lo+hi)>>1;if(ys[m]<=y)lo=m;else hi=m}
+  return ts[lo]+(y-ys[lo])/(ys[hi]-ys[lo])*(ts[hi]-ts[lo]);
+}
+
+// ---------- the eye's settings ----------
+const EN0=[-14.052839452149307,-4.001963058896493,3.972294608651808],EX0=[11.481674607073572,-2.438362414803109,3.000993620712194],R0=12.230801027713925;
+const OFF_EN=len(EN0)-R0,OFF_EX=len(EX0)-R0,MID0=mul(add(EN0,EX0),.5),SHUT=-4.06;
+const DEF={pupil:4,mrd1:3.65,mrd2:5.63,width:25.6,iicd:33.1,tilt:3.5,crease:9.5,fold:1,axial:2*R0,iris:11.8,dist:150};
+const SL=[['mrd1','Upper lid over the pupil',1,6.5,.05,'mm'],['mrd2','Lower lid under the pupil',3.5,8,.05,'mm'],['width','Opening width',14,32,.1,'mm'],
+ ['iicd','Inner corners apart',16,42,.1,'mm'],['tilt','Corner tilt (outer up)',-6,12,.1,'°'],['crease','Crease height (0 is a single lid)',0,12,.1,'mm'],
+ ['fold','Fold fullness',0,2,.05,'×'],['axial','Eyeball length',15,28,.1,'mm'],['iris','Iris width',9,13.5,.1,'mm'],['pupil','Pupil width',1.5,8,.1,'mm'],['dist','Pointer distance from the face',50,600,5,'mm']];
+const PRE=[['Almond (default)',{}],['Round',{mrd1:4.6,mrd2:6.6,width:24.6,tilt:2}],['Hooded',{crease:6,fold:2}],['Upturned',{tilt:8.5}],['Downturned',{tilt:-3}],
+ ['Close-set',{iicd:28}],['Wide-set',{iicd:38}],['Doe',{mrd1:4.9,mrd2:6.2,tilt:1.5}],['East Asian, double lid',{mrd1:3.47,mrd2:5.25,width:24.4,iicd:35.2,tilt:5.5,crease:7,fold:1.6}],
+ ['Monolid (single lid)',{mrd1:3.47,mrd2:5.25,width:24.4,iicd:35.2,tilt:5.5,crease:0,fold:2}]];
+const AGES=[['Newborn',16.2,17,20,10],['Age 3',21.8,24.5,26,11.2],['Age 14',23.6,27,31,11.8],['Adult',2*R0,25.6,33.1,11.8]];
+let P={...DEF};
+const sl=document.getElementById('sliders');
+sl.innerHTML=SL.map(([k,t,a,b,s,u])=>`<label>${t}<output id="o_${k}"></output><input type="range" id="s_${k}" min="${a}" max="${b}" step="${s}"></label>`).join('');
+function showP(){for(const[k,,,,s,u]of SL){document.getElementById('s_'+k).value=P[k];document.getElementById('o_'+k).textContent=(+P[k]).toFixed(s<1?(s<.1?2:1):0)+' '+u}}
+for(const[k]of SL)document.getElementById('s_'+k).addEventListener('input',e=>{P[k]=+e.target.value;showP();rebuild()});
+document.getElementById('presets').innerHTML=PRE.map((p,i)=>`<button data-p="${i}">${p[0]}</button>`).join('');
+document.getElementById('ages').innerHTML=AGES.map((p,i)=>`<button data-g="${i}">${p[0]}</button>`).join('');
+document.getElementById('presets').onclick=e=>{const i=e.target.dataset.p;if(i==null)return;P={...DEF,dist:P.dist,...PRE[i][1]};showP();rebuild()};
+document.getElementById('ages').onclick=e=>{const i=e.target.dataset.g;if(i==null)return;const[,ax,w,ic,ir]=AGES[i],k=w/25.6;
+  P={...P,axial:ax,width:w,iicd:ic,iris:ir,mrd1:+(DEF.mrd1*k).toFixed(2),mrd2:+(DEF.mrd2*k).toFixed(2),crease:+(DEF.crease*k).toFixed(1)};showP();rebuild()};
+document.getElementById('rand').onclick=()=>{const r=(a,b)=>+(a+Math.random()*(b-a)).toFixed(2);
+  P={...P,mrd1:r(2.5,5),mrd2:r(4.6,6.6),width:r(23.5,29),iicd:r(28,37),tilt:r(0,7),crease:Math.random()<.25?0:r(6,11),fold:r(.4,1.8),axial:r(22.7,25.7),iris:r(11,12.6)};showP();rebuild()};
+
+// the corners from the settings: width and tilt about the base mid point, the base's stand-off from the ball kept, all scaled with the ball
+let G=null;const TABS=new Map();
+function rebuild(){
+  const R=P.axial/2,k=R/R0,m=mul(MID0,k),h=P.width/2,c=Math.cos(P.tilt*D2R),s=Math.sin(P.tilt*D2R);
+  const corner=(x,y,off)=>{const r=R+off*k;return[x,y,Math.sqrt(Math.max(r*r-x*x-y*y,.25))]};
+  const en=corner(m[0]-h*c,m[1]-h*s,OFF_EN),ex=corner(m[0]+h*c,m[1]+h*s,OFF_EX),key=[...en,...ex,R].map(v=>v.toFixed(3)).join();
+  let tab=TABS.get(key),ms=0;if(!tab){const t0=performance.now();tab=lidTable(en,ex,R);ms=performance.now()-t0;TABS.set(key,tab);if(TABS.size>60)TABS.delete(TABS.keys().next().value);document.getElementById('hTab').textContent=ms.toFixed(1)+' ms'}
+  const u=nrm(sub(ex,en)),mm=mul(add(en,ex),.5),v=nrm(sub(mm,mul(u,dot(u,mm)))),w=cross(u,v);
+  G={R,k,en,ex,tab,shut:SHUT*k,apex:R+.65*k,iris:P.iris/2,pupil:P.pupil/2,u,v,w,lax:len(sub(ex,en)),zmin:Math.min(en[2],ex[2])-.5};
+  // lashes sit on the seam (the paper): follicles form along the fused edge, where the lids met on the ball, so each lash is a
+  // fixed point of the edge, at a fixed share of its length. The seam's on-ball span is read once from the shut line.
+  const Sx=pencil(en,ex,lookup(tab,G.shut),R,200),cl=[0];for(let i=1;i<Sx.length;i++)cl.push(cl[i-1]+len(sub(Sx[i],Sx[i-1])));
+  const on=Sx.map(p=>Math.abs(len(p)-R)<.05),i0=on.indexOf(true),i1=on.lastIndexOf(true);G.seam=[cl[i0]/cl[cl.length-1],cl[i1]/cl[cl.length-1]];
+}
+
+// ---------- animation state ----------
+const T={squint:false,wide:false,cry:false,auto:true,track:true,dart:false,rtx:true};
+const mk=side=>({side,yaw:0,pit:0,sac:null,ev:[],mod:{u:0,l:0,sq:0},r0:.365,drops:[],trail:[],lastDrop:-9,U:null,L:null});
+const E=[mk(-1),mk(1)]; // screen left eye (mirrored), screen right eye
+let ptr=null,hold=null,dartT=0,dartG=[0,0],nextBlink=2,now=0;
+const blink=(e,d,hd,u)=>e.ev.push({t0:now,d,h:hd,u});
+document.getElementById('moves').onclick=ev=>{const a=ev.target.dataset.a;if(!a)return;
+  if(a==='blink')E.forEach(e=>blink(e,.1,0,.2));if(a==='slow')E.forEach(e=>blink(e,.3,.25,.5));if(a==='winkL')blink(E[0],.15,.18,.25);if(a==='winkR')blink(E[1],.15,.18,.25)};
+for(const id of['holds','looks'])document.getElementById(id).addEventListener('click',ev=>{const b=ev.target,t=b.dataset.t,l=b.dataset.l;
+  if(t){T[t]=!T[t];if(t==='squint'&&T.squint)T.wide=false;if(t==='wide'&&T.wide)T.squint=false;if(t==='dart'&&T.dart)T.track=false;if(t==='track'&&T.track)T.dart=false;syncT()}
+  if(l)hold={g:{up:[0,22],down:[0,-35],left:[-30,0],right:[30,0]}[l],until:now+1.6}});
+function syncT(){document.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',T[b.dataset.t]))}
+const stage=document.getElementById('stage'),cv=document.getElementById('cv'),cx=cv.getContext('2d');
+addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect();ptr=[e.clientX-r.left,e.clientY-r.top]});
+stage.addEventListener('pointerdown',()=>E.forEach(e=>blink(e,.1,0,.2)));
+
+let W=0,H=0,S=1,DPR=1;
+function size(){DPR=Math.min(2,devicePixelRatio||1);W=stage.clientWidth;H=Math.round(W*.5);cv.width=W*DPR;cv.height=H*DPR;cv.style.height=H+'px';S=W/112}
+new ResizeObserver(size).observe(stage);
+const eyeY=()=>H*.36,ballX=e=>e.side*(P.iicd/2-G.en[0]); // ball centre in face mm (x right on screen)
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),smooth=x=>x*x*x*(10-15*x+6*x*x);
+
+function gazeTarget(e){ // screen-direction yaw (+ right) and pitch, then the eye's own limits
+  let g=[0,0];
+  if(hold&&now<hold.until)g=hold.g;
+  else if(T.dart){if(now>dartT){dartT=now+.3+Math.random()*.8;dartG=[(Math.random()*2-1)*28,(Math.random()*2-1)*16-3]}g=dartG}
+  else if(T.track&&ptr){const fx=(ptr[0]-W/2)/S-ballX(e),fy=(eyeY()-ptr[1])/S;g=[Math.atan2(fx,P.dist)/D2R,Math.atan2(fy,Math.hypot(fx,P.dist))/D2R]}
+  const yl=clamp(g[0]*e.side,-44.4,44.8); // local yaw: + toward the ear, - toward the nose
+  return[yl,clamp(g[1],-46.7,27.7)];
+}
+function step(e,dt){
+  const[ty,tp]=gazeTarget(e);
+  if(e.sac){const f=(now-e.sac.t0)/e.sac.d;if(f>=1){e.yaw=e.sac.to[0];e.pit=e.sac.to[1];e.sac=null}else{const q=smooth(f);e.yaw=e.sac.fr[0]+q*(e.sac.to[0]-e.sac.fr[0]);e.pit=e.sac.fr[1]+q*(e.sac.to[1]-e.sac.fr[1])}}
+  if(!e.sac){const a=Math.hypot(ty-e.yaw,tp-e.pit);
+    if(a>1.5)e.sac={t0:now,d:(21+2.2*a)/1000,fr:[e.yaw,e.pit],to:[ty,tp]}; // a quick jump on the main sequence
+    else{const q=1-Math.exp(-dt/.08);e.yaw+=(ty-e.yaw)*q;e.pit+=(tp-e.pit)*q}} // slow follow
+  let b=0;e.ev=e.ev.filter(v=>{const s=now-v.t0;if(s>v.d+v.h+v.u)return false;
+    b=Math.max(b,s<v.d?Math.sin(Math.PI/2*s/v.d):s<v.d+v.h?1:Math.cos(Math.PI/2*(s-v.d-v.h)/v.u));return true});
+  const q=1-Math.exp(-dt/.12),m=e.mod;
+  m.sq+=((T.cry?.8:0)-m.sq)*(1-Math.exp(-dt/.5));
+  m.u+=((T.squint?-1.5:T.wide?2:0)-m.sq-m.u)*q;m.l+=((T.squint?2:T.wide?-.6:0)+.6*m.sq-m.l)*q;
+  const yp=G.apex*Math.sin(e.pit*D2R),sh=G.shut+.4*yp;
+  let up=(1-b)*(P.mrd1+yp+m.u)+b*sh,lo=(1-b)*(-P.mrd2+.4*yp+m.l)+b*(sh-.05);
+  if(up<lo+.05){const c=(up+lo)/2;up=c+.025;lo=c-.025}
+  e.tu=lookup(G.tab,up);e.tl=lookup(G.tab,lo);e.U=pencil(G.en,G.ex,e.tu,G.R,40);e.L=pencil(G.en,G.ex,e.tl,G.R,40);e.S=sh;e.b=b;
+  e.squint=T.squint?1:m.sq;
+}
+
+// ---------- lashes and creases from the lid edges (the lash and crease rules) ----------
+const rot=(v,ax,a)=>{const c=Math.cos(a),s=Math.sin(a);return add(add(mul(v,c),mul(cross(ax,v),s)),mul(ax,dot(ax,v)*(1-c)))};
+const interpY=(X,x)=>{let best=null;for(let i=0;i<X.length-1;i++){const a=X[i],b=X[i+1];if((a[0]-x)*(b[0]-x)<=0&&a[0]!==b[0]){const y=a[1]+(x-a[0])/(b[0]-a[0])*(b[1]-a[1]);if(best===null||Math.abs(y)<Math.abs(best))best=y}}return best};
+function lashes(X,O,up){
+  const on=X,cs=[0];for(let i=1;i<on.length;i++)cs.push(cs[i-1]+len(sub(on[i],on[i-1])));
+  const n=up?125:78,Ltot=cs[cs.length-1],[f0,f1]=G.seam,pts=[],hs=[];
+  for(let i=0;i<n;i++){const t=(f0+(f1-f0)*(.02+.96*i/(n-1)))*Ltot;let j=0;while(j<cs.length-2&&cs[j+1]<t)j++;const f=(t-cs[j])/((cs[j+1]-cs[j])||1);
+    const p=add(on[j],mul(sub(on[j+1],on[j]),f));pts.push(p);const yo=interpY(O,p[0]);hs.push(yo===null?0:Math.abs(p[1]-yo))}
+  const hm=Math.max(...hs,1e-6),seg=12,cu=50*D2R/seg,lift=60*D2R,out=[];
+  for(let i=0;i<n;i++){
+    const p=pts[i],nr=nrm(p),tg=nrm(sub(pts[Math.min(i+1,n-1)],pts[Math.max(i-1,0)]));
+    let d=cross(nr,tg);if((d[1]<0)!==up)d=mul(d,-1); // along the surface past the edge, toward the opening
+    d=nrm(add(mul(d,Math.cos(lift)),mul(nr,Math.sin(lift))));
+    const L=Math.min(12,.35*P.width*Math.sqrt(clamp(hs[i]/hm,.05,1))*(up?1:.65)*(1+.24*((((Math.sin(i*12.9898+(up?0:78.2))*43758.5453)%1+1)%1)-.5))),ds=L/seg; /* +/-12% per lash: earlier jitter, guessed */
+    let q=add(p,mul(nr,1.84*.7*G.k));const Q=[q];
+    for(let s=0;s<seg;s++){const c1=rot(d,tg,cu),c2=rot(d,tg,-cu);d=(c1[1]>c2[1])===up?c1:c2;q=add(q,mul(d,ds));Q.push(q)}
+    out.push(Q)}
+  return out;
+}
+function arch(X,dist,up){ // the crease rule: from 3 mm past each corner at the corners' heights, peaking dist from the edge over the pupil
+  const en=X[0],ex=X[X.length-1],x0=en[0]-3*G.k,x1=ex[0]+3*G.k,xm=(x0+x1)/2,ha=(x1-x0)/2,ym=(yAt(X)??0)+(up?dist:-dist);
+  const base=x=>en[1]+(ex[1]-en[1])*(x-x0)/(x1-x0),out=[];
+  for(let i=0;i<=60;i++){const x=x0+(x1-x0)*i/60;out.push([x,base(x)+(ym-base(0))*Math.pow(Math.max(0,1-Math.pow(Math.abs((x-xm)/ha),2.5)),.6)])}
+  return out;
+}
+
+// ---------- drawing ----------
+const fade=(X,col,al,w)=>{cx.lineWidth=w;const n=X.length-1;for(let i=0;i<n;i++){const u=Math.abs(2*(i+.5)/n-1);cx.strokeStyle=`rgba(${col},${al*(1-u**3)})`;cx.beginPath();cx.moveTo(X[i][0],X[i][1]);cx.lineTo(X[i+1][0],X[i+1][1]);cx.stroke()}}; // a line that fades out at its ends
+const path=(X,close)=>{cx.beginPath();X.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));if(close)cx.closePath()};
+const px=v=>v/S; // a screen pixel in mm
+function drawEye(e,dt){
+  const{U,L,R}={...e,R:G.R};if(!U||!L)return;
+  cx.save();cx.translate(W/2+ballX(e)*S,eyeY());cx.scale(e.side*S,-S); // local mm, y up, x toward the ear
+  let g;
+  if(!(T.rtx&&gl)){
+  // the lids are skin over the ball: a mound of radius R + lid thickness, lit by the page's key light from the upper left
+  const Rl=R+1.84*G.k,lx=-.40*e.side,ly=.49,k=G.k;
+  g=cx.createRadialGradient(lx*Rl*.5,ly*Rl*.5,0,0,0,Rl+4*k);g.addColorStop(0,'rgba(255,230,212,.34)');g.addColorStop(.5,'rgba(255,230,212,0)');
+  g.addColorStop(.78,'rgba(105,55,45,.16)');g.addColorStop(1,'rgba(105,55,45,0)');cx.fillStyle=g;cx.fillRect(-R*3,-R*3,R*6,R*6);
+  g=cx.createRadialGradient(G.en[0]+2.5*k,G.en[1]+7.5*k,0,G.en[0]+2.5*k,G.en[1]+7.5*k,8*k);g.addColorStop(0,'rgba(100,52,42,.2)');g.addColorStop(1,'rgba(100,52,42,0)');cx.fillStyle=g;cx.fillRect(-R*3,-R*3,R*6,R*6); // the hollow under the brow by the nose
+  // crease and fold: the fold's edge hangs half the edge's travel from the shut line, times the fold setting
+  if(P.crease>.2){const C=arch(U,P.crease*G.k,true),Fd=C.map(p=>{const yu=interpY(U,p[0]),ys=interpY(arch(U,0,true),p[0]);const tr=yu===null?0:Math.max(0,yu-G.shut);return[p[0],Math.max(p[1]-.5*P.fold*tr,(yu??ys??p[1])+.15)]});
+    path(U.concat(Fd.slice().reverse()),true);cx.fillStyle='rgba(160,90,85,.13)';cx.fill(); // the lid band: thinner skin, pinker
+    // the fold (the paper): the skin the edge travelled from the shut line, folded at the crease in two layers, so its edge
+    // hangs half the travel below the crease. Shaded as a roll of skin lit from above: dark in the crease's groove, lit on its
+    // rounded front, and casting a shadow on the lid band under its edge.
+    const sh=[[0,'80,40,32',.34],[.12,'95,52,42',.2],[.3,'150,95,80',.08],[.55,'255,228,208',.12],[.75,'255,232,214',.22],[.92,'255,236,220',.3]];
+    for(const[f,c,a]of sh)fade(C.map((p,i)=>[p[0],p[1]+(Fd[i][1]-p[1])*f]),c,a*Math.min(1,(C[30][1]-Fd[30][1])/1.2),Math.max(.25,(C[30][1]-Fd[30][1])*.22));
+    fade(C,'80,40,32',.3,px(1.6)); // the crease line itself
+    for(const[o,w,a]of[[.3,.6,.22],[.75,1.3,.11],[1.3,2,.05]])fade(Fd.map(p=>[p[0],p[1]-o]),'85,45,38',a,w)}
+  else{path(U.map(p=>[p[0],p[1]+.5]));cx.strokeStyle=`rgba(90,50,40,${.12+.1*P.fold})`;cx.lineWidth=1.2;cx.stroke()} // single lid: the full fold rests on the lashes
+  fade(L.map(p=>[p[0],p[1]-1.4*G.k]),'255,230,212',.18,1.6*G.k);fade(L.map(p=>[p[0],p[1]-.5*G.k]),'120,65,55',.12,.6*G.k); // the lower lid's plate catches the light under the lashes
+  const lowl=arch(L,5*G.k-1.5*e.squint,false);fade(lowl,'110,70,55',.25,px(2));
+  if(e.squint>.05){const o=[G.ex[0]+1*G.k,G.ex[1]];
+    [-35,-12,10,32].forEach((a,k)=>{const l=(4+5*e.squint-Math.abs(k-1.5))*G.k,c=Math.cos(a*D2R),s=Math.sin(a*D2R);fade([0,.25,.5,.75,1].map(f=>[o[0]+c*(1.5+l*f),o[1]+s*(1.5+l*f)]),'105,65,50',.4*e.squint,px(1.5))})}
+  // the opening
+  path(U.concat(L.slice().reverse()),true);cx.save();cx.clip();
+  g=cx.createRadialGradient(0,0,R*.2,0,0,R*1.05);g.addColorStop(0,'#f6f1ec');g.addColorStop(.7,'#e6dcd4');g.addColorStop(1,'#bba79c');cx.fillStyle=g;cx.fillRect(-R*2,-R*2,R*4,R*4);
+  const a=e.yaw*D2R,b=e.pit*D2R,gz=[Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b)],e1=nrm(cross([0,1,0],gz)),e2=cross(gz,e1);
+  const ring=(r,dp)=>{const o=mul(gz,dp),X=[];for(let i=0;i<48;i++){const t=TAU*i/48;X.push(add(o,add(mul(e1,r*Math.cos(t)),mul(e2,r*Math.sin(t)))))}return X};
+  const ir=G.iris,dpt=Math.sqrt(Math.max(G.R*G.R-ir*ir,1))+.6*G.k,ic=mul(gz,dpt);
+  path(ring(ir,dpt),true);g=cx.createRadialGradient(ic[0],ic[1],0,ic[0],ic[1],ir);g.addColorStop(0,'#a07a3e');g.addColorStop(.45,'#6e5230');g.addColorStop(.85,'#4a3420');g.addColorStop(1,'#22160c');cx.fillStyle=g;cx.fill();
+  cx.strokeStyle='rgba(30,18,10,.35)';cx.lineWidth=px(1);cx.beginPath();for(let i=0;i<28;i++){const t=TAU*i/28,p1=add(ic,add(mul(e1,G.pupil*1.2*Math.cos(t)),mul(e2,G.pupil*1.2*Math.sin(t)))),p2=add(ic,add(mul(e1,ir*.92*Math.cos(t+.08)),mul(e2,ir*.92*Math.sin(t+.08))));cx.moveTo(p1[0],p1[1]);cx.lineTo(p2[0],p2[1])}cx.stroke();
+  path(ring(G.pupil,dpt+.05),true);cx.fillStyle='#0d0907';cx.fill();
+  const ap=mul(gz,G.apex);cx.fillStyle='rgba(255,255,255,.9)';cx.beginPath();cx.arc(ap[0]-1.1*e.side,ap[1]+1.3,.5*G.k,0,TAU);cx.fill(); // the light stays on the screen's upper left
+  for(const[wd,al]of[[2.6,.10],[1.5,.14],[.7,.2]]){path(U.map(p=>[p[0],p[1]-wd/2]));cx.strokeStyle=`rgba(60,30,25,${al})`;cx.lineWidth=wd;cx.stroke()} // the lid's shadow on the ball
+  path(L.map(p=>[p[0],p[1]+.18*G.k]));cx.strokeStyle='rgba(215,140,130,.6)';cx.lineWidth=.3*G.k;cx.stroke(); // the wet inner rim of the lower lid
+  g=cx.createRadialGradient(G.en[0]+1.2,G.en[1],0,G.en[0]+1.2,G.en[1],3*G.k);g.addColorStop(0,'rgba(215,120,115,.75)');g.addColorStop(1,'rgba(215,120,115,0)');cx.fillStyle=g;cx.fillRect(-R*2,-R*2,R*4,R*4); // inner corner
+  cx.restore();
+  }else if(e.squint>.05){const o=[G.ex[0]+1*G.k,G.ex[1]]; // crow's feet
+    [-35,-12,10,32].forEach((a,k)=>{const l=(4+5*e.squint-Math.abs(k-1.5))*G.k,c=Math.cos(a*D2R),s=Math.sin(a*D2R);fade([0,.25,.5,.75,1].map(f=>[o[0]+c*(1.5+l*f),o[1]+s*(1.5+l*f)]),'105,65,50',.4*e.squint,px(1.5))})}
+  // tear rim along the lower lid: radius r0 at the low point, Laplace plus weight along the lid
+  let iL=0;for(let i=0;i<L.length;i++)if(L[i][1]<L[iL][1])iL=i;const yl=L[iL][1];
+  const rl=L.map(p=>1/Math.max(1/e.r0+.223*(p[1]-yl),.25));
+  path(L.concat(L.map((p,i)=>[p[0],p[1]+Math.min(rl[i],2)*.55]).reverse()),true);cx.fillStyle='rgba(205,228,245,.45)';cx.fill();
+  path(L.map((p,i)=>[p[0],p[1]+Math.min(rl[i],2)*.55]));cx.strokeStyle='rgba(255,255,255,.55)';cx.lineWidth=px(1);cx.stroke();
+  if(!(T.rtx&&gl)){path(U);cx.strokeStyle='#2a1612';cx.lineWidth=.45*G.k;cx.stroke();path(L);cx.strokeStyle='#8a5a4c';cx.lineWidth=.3*G.k;cx.stroke()}
+  else{path(U.filter(p=>Math.abs(len(p)-G.R)<.05*G.k).map(p=>{const n=nrm(p);return[p[0]+n[0]*.5*G.k,p[1]+n[1]*.5*G.k]}));cx.strokeStyle='rgba(35,20,16,.8)';cx.lineWidth=.3*G.k;cx.stroke()} // the lash roots
+  // lashes
+  for(const[X,O,up,c]of[[L,U,false,'rgba(45,30,25,.55)'],[U,L,true,'rgba(27,18,16,.85)']]){const Ls=lashes(X,O,up);
+    cx.beginPath();for(const Q of Ls)Q.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.strokeStyle=c;cx.lineWidth=Math.max(.06,px(up?.8:.6));cx.stroke();
+    cx.beginPath();for(const Q of Ls)Q.slice(0,4).forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.lineWidth=Math.max(.09,px(up?1.4:.9));cx.stroke()}
+  // tears: the pool swells, spills at the low point, a blink squeezes a drop; drops slide with the corner law
+  e.r0=T.cry?Math.min(e.r0+.9*dt,1):e.r0+(.365-e.r0)*(1-Math.exp(-dt/2));
+  const spill=rl[iL]>1.5*.55&&now-e.lastDrop>.45,squeeze=e.b>.9&&e.r0>.6&&now-e.lastDrop>.2;
+  if(spill||squeeze){e.drops.push({x:L[iL][0]+(Math.random()-.5)*1.2,y:L[iL][1]-.3,v:0,w:(1+.4*Math.random())*G.k,t0:now});e.lastDrop=now;e.r0=Math.max(.365,e.r0-.35)}
+  const Uc=9;
+  for(const d of e.drops){if(now-d.t0>.15)d.v+=(38-d.v)*(1-Math.exp(-dt/.35));d.y-=d.v*dt;e.trail.push({x:d.x,y:d.y,w:d.w,t:now});
+    if(d.v>Uc/Math.SQRT1_2&&Math.random()<2*dt)e.trail.push({x:d.x,y:d.y+3.5*d.w,w:-.35*d.w,t:now})}
+  e.drops=e.drops.filter(d=>d.y>-60);e.trail=e.trail.filter(p=>now-p.t<6).slice(-2500);
+  for(const p of e.trail){const f=1-(now-p.t)/6;cx.beginPath();if(p.w>0){cx.ellipse(p.x,p.y,.45*p.w,.3,0,0,TAU);cx.fillStyle=`rgba(225,240,250,${.09*f})`}else{cx.arc(p.x,p.y,-p.w,0,TAU);cx.fillStyle=`rgba(215,235,248,${.7*f})`}cx.fill()}
+  for(const d of e.drops){const w=d.w,X=[];for(let i=0;i<=24;i++){const t=Math.PI+Math.PI*i/24;X.push([d.x+w*Math.cos(t),d.y+w*Math.sin(t)])}
+    if(d.v<=Uc){for(let i=0;i<=24;i++){const t=Math.PI*i/24;X.push([d.x+w*Math.cos(t),d.y+w*Math.sin(t)])}}
+    else{const ph=Math.asin(Uc/d.v);X.push([d.x,d.y+Math.min(w/Math.tan(ph),6*w)])} // the rear turns to a corner: sin(phi) = Uc / U
+    path(X,true);cx.fillStyle='rgba(205,228,245,.55)';cx.fill();cx.strokeStyle='rgba(110,140,160,.55)';cx.lineWidth=px(1);cx.stroke();
+    cx.beginPath();cx.arc(d.x-.35*w*e.side,d.y-.1*w,.22*G.k,0,TAU);cx.fillStyle='rgba(255,255,255,.9)';cx.fill()}
+  cx.restore();
+}
+// ---------- RTX on: the same model, ray traced per pixel ----------
+// Every lid line is a plane through the corner line, so a point's turn about that line (theta) says where it is: above the
+// upper edge (theta > tu), in the opening, below the lower edge (theta < tl), past the fold's edge or the crease. The lids are
+// skin one lid thickness over the ball, raised by the fold (the paper: the stored skin hangs as two layers from the crease to
+// half the travel below it), and cut away between the two lid planes. Rays are marched through that, with shadow rays to the
+// light, so the fold's shadow, the lids' shadow on the ball and the catchlight come from the geometry.
+const FS=`precision highp float;
+uniform vec2 uRes;uniform float uRS,uS,uEyeY,uBX,uR,uRl,uZf,uIris,uPupil,uPupil0,uApex,uK,uSingle,uLax,uZmin,uFold;
+uniform vec3 uEn,uU,uV,uW,uL;uniform vec2 uTu,uTl,uTf,uTc,uAmp,uTrav,uSq;uniform vec3 uGz0,uGz1;
+float tu,tl,tf,tc,amp,trav,sq;vec3 gz,L;const float PI=3.14159265;
+float smin(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
+float theta(vec3 p,out float rq,out float ax){vec3 r=p-uEn;ax=dot(r,uU);vec3 q=r-uU*ax;rq=length(q);
+  float th=atan(-dot(q,uW),dot(q,uV));float tm=.5*(tu+tl);return th-PI*floor((th-(tm-.5*PI))/PI);}
+float skinH(float th,float rq,float ax){
+  float du=(th-tu)*rq,dl=(tl-th)*rq,h=0.,win=pow(sin(PI*clamp((ax+3.*uK)/(uLax+6.*uK),0.,1.)),.6);win*=1.-smoothstep(11.*uK,16.*uK,max(du,dl)); // (fades out well before the turn wraps, behind the brow)
+  if(du>0.){h-=.45*uK*exp(-du*du/(.2*uK*uK)); // the margin's rounded edge
+    if(uSingle>.5){h+=win*amp*smoothstep(0.,amp*2.5+.01,du);}
+    else{float df=(th-tf)*rq;h+=win*amp*smoothstep(-.1*uK,amp*1.1+.01,df); // the fold: a roll of skin from its edge up
+      float dc=(th-tc)*rq;h-=win*.3*uK*(1.-trav)*exp(-dc*dc/(.3*uK*uK));}} // the crease shows as a groove only as the fold empties
+  if(dl>0.){h-=.4*uK*exp(-dl*dl/(.2*uK*uK));float LL=(5.-1.5*sq)*uK;h+=win*.25*uK*sin(PI*clamp(dl/LL,0.,1.));float dd=dl-LL;h-=win*.08*uK*exp(-dd*dd/(1.2*uK*uK));}
+  return h;}
+vec2 map(vec3 p){float rq,ax;float th=theta(p,rq,ax);
+  float skin=smin(length(p)-(uRl+skinH(th,rq,ax)),p.z-uZf,3.*uK);
+  // the opening: the lens between the two lid circles on the ball, carried straight out through the lid's thickness (each
+  // point measured at its radial projection on the ball). The circles meet at the corners, so the opening closes there by
+  // itself: no box along the corner line, which left square notches at both corners.
+  float rq2,ax2;float th2=theta(p*(uR/max(length(p),1e-3)),rq2,ax2);
+  float wd=max(max(th2-tu,tl-th2)*rq2,max(-ax,ax-uLax));wd=max(wd,uZmin-p.z);
+  float lid=max(skin,-wd);
+  float ball=min(length(p)-uR,length(p-gz*(uApex-7.8*uK))-7.8*uK);
+  return lid<ball?vec2(lid,1.):vec2(ball,2.);}
+vec3 nor(vec3 p){vec2 e=vec2(.01,-.01);return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);}
+float shadow(vec3 o){float r=1.,t=.06;for(int i=0;i<32;i++){float h=map(o+L*t).x;r=min(r,6.*h/t);t+=clamp(h*.6,.04,.6);if(r<.01||t>22.)break;}return clamp(r,0.,1.);}
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+vec3 iris(vec3 p,vec3 rd,out float isIris){ // the iris pattern from the ring's geometry (see the notes)
+  float dI=sqrt(max(uR*uR-uIris*uIris,1.));vec3 c=gz*dI;float s=dot(c-p,gz)/dot(rd,gz);vec3 q=p+rd*s-c;
+  vec3 e1=normalize(cross(vec3(0,1,0),gz)),e2=cross(gz,e1);float r=length(q),an=atan(dot(q,e2),dot(q,e1));
+  isIris=step(r,uIris);if(r<uPupil)return vec3(.02,.015,.012);
+  float a=uIris,p1=uPupil,p0=uPupil0;
+  float r0=a-(a-r)*(a-p0)/(a-p1);           // the tissue's own place at the rest pupil (the paper's even map, inverted)
+  float er=(a-p1)/(a-p0)-1.,et=r/r0-1.;     // radial and around-the-ring stretch
+  float rc0=p0+1.5*uK,rc=a-(a-rc0)*(a-p1)/(a-p0); // the collarette, 1.5 mm out at rest, carried by the map
+  float N=48.,ln=log(r/p1),al=acos(clamp((a-p1)/((a-.75)/cos(.44)),0.,1.)); // arcades: fixed-length fibres, so they lean more as the ring narrows
+  float u1=N*(an-tan(al)*ln)/(2.*PI),u2=N*(an+tan(al)*ln)/(2.*PI);
+  float f=.5+.12*(cos(2.*PI*u1)+cos(2.*PI*u2));
+  float ab=an*20.,streak=mix(hash(vec2(floor(ab),3.)),hash(vec2(floor(ab)+1.,3.)),smoothstep(0.,1.,fract(ab)));streak=.6*streak+.4*(.5+.5*cos(an*70.));
+  float band=exp(-pow((r-rc)/(.7*uK),2.)),cell=hash(vec2(floor(u1),floor(u2)));
+  float crypt=band*step(.6,cell)*smoothstep(.55,.15,abs(fract(u1)-.5)+abs(fract(u2)-.5));
+  float conc=max(0.,-er)*smoothstep(rc,a,r)*pow(.5+.5*cos(2.*PI*(a-r0)/(.45*uK)),6.); // dilated: the ring is squeezed, concentric furrows
+  float rad=max(0.,-et)*(1.-smoothstep(p1,rc,r))*pow(.5+.5*cos(an*2.*PI*p0/(.3*uK)),4.); // constricted: circles near the pupil shrink, radial pleats
+  vec3 dark=vec3(.2,.12,.06),mid=vec3(.42,.27,.13),lite=vec3(.62,.45,.24);
+  vec3 col=mix(dark,mid,clamp(.35*f+.65*streak,0.,1.));
+  col=mix(col,lite,exp(-pow((r-rc)/(.25*uK),2.))*.55);               // the collarette, the thickest ridge
+  col=mix(col,vec3(.42,.24,.10),(1.-smoothstep(p1,rc,r))*.35);         // the pupillary zone
+  col*=1.-.55*crypt-.6*conc-.45*rad;
+  col*=1.-.65*smoothstep(a-.6*uK,a,r);                                  // the limbal ring
+  col=mix(col,vec3(.05),smoothstep(p1+.15*uK,p1,r));                    // the pupil's ruff
+  return col;}
+void main(){
+  vec2 px=vec2(gl_FragCoord.x/uRS,uRes.y-gl_FragCoord.y/uRS);float X=(px.x-.5*uRes.x)/uS,Y=(uEyeY-px.y)/uS;
+  float side=X<0.?-1.:1.;bool e0=X<0.;
+  tu=e0?uTu.x:uTu.y;tl=e0?uTl.x:uTl.y;tf=e0?uTf.x:uTf.y;tc=e0?uTc.x:uTc.y;amp=e0?uAmp.x:uAmp.y;trav=e0?uTrav.x:uTrav.y;sq=e0?uSq.x:uSq.y;gz=e0?uGz0:uGz1;
+  L=normalize(vec3(uL.x*side,uL.y,uL.z));
+  vec3 skinC=vec3(.86,.665,.56);
+  float x=(X-side*uBX)*side,y=Y;
+  vec3 bg=pow(skinC*(.48+.72*L.z),vec3(.95));float rr=length(vec2(x,y));if(rr>uRl+12.*uK){gl_FragColor=vec4(bg,1.);return;}
+  vec3 ro=vec3(x,y,uRl+5.),rd=vec3(0,0,-1);float t=0.;vec2 h=vec2(1.,0.);
+  for(int i=0;i<140;i++){h=map(ro+rd*t);if(h.x<.003)break;t+=h.x*.45;if(t>60.)break;}
+  vec3 p=ro+rd*t,n=nor(p),V=-rd,Hh=normalize(L+V);
+  float sh=shadow(p+n*.03),dif=max(dot(n,L),0.)*sh,ao=clamp(.5+.5*map(p+n*.6).x/.6,0.,1.),amb=.38+.12*n.y;
+  vec3 col;
+  if(h.y>1.5){float ii;vec3 ic=iris(p,rd,ii);
+    vec3 scl=vec3(.9,.87,.84)*mix(1.,.8,smoothstep(.6,1.,1.-dot(normalize(p),vec3(0,0,1))));
+    vec3 base=ii>.5?ic:scl;float dl=max(dot(gz,L),0.)*sh;
+    col=base*((amb+.15)*ao+.75*(ii>.5?.5+.5*dl:dif));
+    col+=vec3(1.)*pow(max(dot(n,Hh),0.),400.)*sh*1.4;                    // the catchlight, from the cornea's curve
+  }else{float rq,ax;float th=theta(p,rq,ax);
+    vec3 base=skinC;float du=(th-tu)*rq,dl=(tl-th)*rq,inw=smoothstep(-1.,1.,ax)*smoothstep(uLax+1.,uLax-1.,ax);
+    if(du>0.&&th<tf&&du<8.*uK)base=mix(base,vec3(.84,.6,.55),.3*inw);                // the lid band: thinner, pinker skin
+    if(du>0.&&uSingle<.5){float df=(th-tf)*rq,dc=(th-tc)*rq,wf=smoothstep(-1.,1.,ax)*smoothstep(uLax+1.,uLax-1.,ax);
+      base*=1.-wf*(.38*exp(-df*df/(.18*uK*uK))*step(df,0.)+.18*exp(-dc*dc/(.35*uK*uK)));} // the fold's edge casts onto the lid below it, and the crease's groove (the height field has no overhang to shadow)
+    if(inw>.5&&length(p)<uRl-.25*uK&&length(p)>uR&&(abs(du)<.6||abs(dl)<.6))base=vec3(.82,.5,.47);
+    float wet=0.;if(inw<.5&&length(p)<uRl-.25*uK&&max(du,dl)<1.5*uK&&ax>-3.*uK&&ax<uLax+3.*uK){base=vec3(.84,.52,.5);wet=1.;} // the corners' recess: the tear lake and caruncle        // the lid margin, cut by the lid plane
+    col=base*((amb+.1)*ao+.72*dif)+vec3(.06)*pow(max(dot(n,Hh),0.),24.)*sh+wet*vec3(.5)*pow(max(dot(n,Hh),0.),120.);}
+  gl_FragColor=vec4(mix(pow(col,vec3(.95)),bg,smoothstep(uRl+8.*uK,uRl+12.*uK,rr)),1.);}`;
+const glc=document.createElement('canvas');glc.id='gl';stage.insertBefore(glc,cv);
+let gl=null,GU={},RS=1,glMs=0;const PX=new Uint8Array(4);
+try{gl=glc.getContext('webgl',{antialias:false,preserveDrawingBuffer:true});
+  const sh=(t,src)=>{const o=gl.createShader(t);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o};
+  const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
+  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  for(const n of FS.match(/uniform [^;]+;/g).join(',').replace(/uniform \w+ /g,'').replace(/;/g,',').split(',').map(s=>s.trim()).filter(Boolean))GU[n]=gl.getUniformLocation(pr,n);
+}catch(err){console.error('RTX off: '+err);gl=null;T.rtx=false}
+function traceFrame(){
+  const Wp=Math.round(W*RS),Hp=Math.round(H*RS);if(glc.width!==Wp||glc.height!==Hp){glc.width=Wp;glc.height=Hp;glc.style.height=H+'px'}
+  gl.viewport(0,0,Wp,Hp);const f=(n,...v)=>GU[n]&&gl['uniform'+v.length+'f'](GU[n],...v),k=G.k;
+  f('uRes',W,H);f('uRS',RS);f('uS',S);f('uEyeY',eyeY());f('uBX',P.iicd/2-G.en[0]);f('uR',G.R);f('uRl',G.R+1.84*k);f('uZf',(G.R+1.84*k)*.58);
+  f('uIris',G.iris);f('uPupil',G.pupil);f('uPupil0',2*k);f('uApex',G.apex);f('uK',k);f('uSingle',P.crease<.2?1:0);f('uLax',G.lax);f('uZmin',G.zmin);
+  gl.uniform3f(GU.uEn,...G.en);gl.uniform3f(GU.uU,...G.u);gl.uniform3f(GU.uV,...G.v);gl.uniform3f(GU.uW,...G.w);gl.uniform3f(GU.uL,-.40,.49,.76);
+  const per=E.map(e=>{ // the paper's fold, in turns about the corner line: crease height up from the edge, the fold's edge half the travel down
+    const yU=yAt(e.U),q0=sub([0,yU,Math.sqrt(Math.max(G.R*G.R-yU*yU,1))],G.en),rho=len(sub(q0,mul(G.u,dot(G.u,q0)))),tr=Math.max(0,yU-G.shut);
+    const tc=e.tu+P.crease*k/rho,tf=Math.max(e.tu+.05,tc-.5*P.fold*tr/rho),tv=clamp(tr/(DEF.mrd1-SHUT)/k,0,1.3);
+    const a=e.yaw*D2R,b=e.pit*D2R;return{tc,tf,tv,amp:1.2*k*P.fold*tv,gz:[Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b)]}});
+  gl.uniform2f(GU.uTu,E[0].tu,E[1].tu);gl.uniform2f(GU.uTl,E[0].tl,E[1].tl);gl.uniform2f(GU.uTf,per[0].tf,per[1].tf);gl.uniform2f(GU.uTc,per[0].tc,per[1].tc);
+  gl.uniform2f(GU.uAmp,per[0].amp,per[1].amp);gl.uniform2f(GU.uTrav,Math.min(1,per[0].tv),Math.min(1,per[1].tv));gl.uniform2f(GU.uSq,E[0].squint,E[1].squint);
+  gl.uniform3f(GU.uGz0,...per[0].gz);gl.uniform3f(GU.uGz1,...per[1].gz);
+  const t0=performance.now();gl.drawArrays(gl.TRIANGLES,0,3);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,PX);const ms=performance.now()-t0;glMs=glMs*.9+ms*.1;
+  if(!FIXRS){if(glMs>28&&RS>.5)RS=Math.max(.5,RS-.125),glMs=20;else if(glMs<9&&RS<1)RS=Math.min(1,RS+.125),glMs=20}} // keep it real time: drop the resolution on slow devices
+let FIXRS=false;
+// ---------- WebGPU: the same model, cached ----------
+// The corners are bone and the light is fixed, so per pixel the ray's hit on the skin sphere, its turn about the corner
+// line (theta), its distance from that line and its place along it never change: pass 0 bakes them once per eye shape.
+// Each frame, pass A reads them and the four lid turns to get the skin height (one function call a pixel) or the ball
+// behind the opening; pass B shades from that height map: normals from neighbouring pixels, the shadow by stepping the map
+// toward the one light. Frames where nothing moved are not drawn at all, and only the two eye boxes are redrawn.
+const WCOM=`struct Un{a:vec4f,b:vec4f,c:vec4f,d:vec4f,e:vec4f,en:vec4f,u:vec4f,v:vec4f,w:vec4f,l:vec4f,t1:vec4f,t2:vec4f,t3:vec4f,t4:vec4f,g0:vec4f,g1:vec4f};
+@group(0) @binding(0) var<uniform> U:Un;
+const PI=3.14159265;
+var<private> tu:f32;var<private> tl:f32;var<private> tf:f32;var<private> tc:f32;var<private> amp:f32;var<private> trav:f32;var<private> sq:f32;var<private> gz:vec3f;var<private> side:f32;
+@vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{var p=array<vec2f,3>(vec2f(-1.,-1.),vec2f(3.,-1.),vec2f(-1.,3.));return vec4f(p[i],0.,1.);}
+fn smax(a:f32,b:f32,k:f32)->f32{let h=clamp(.5+.5*(a-b)/k,0.,1.);return mix(b,a,h)+k*h*(1.-h);}
+fn K()->f32{return U.d.y;}
+fn local(fc:vec2f)->vec2f{ // pixel -> this eye's own mm frame (x toward the ear, y up); picks the eye and its lid turns
+  let px=fc/U.a.z;let X=(px.x-.5*U.a.x)/U.a.w;let Y=(U.b.x-px.y)/U.a.w;side=select(1.,-1.,X<0.);let e0=X<0.;
+  tu=select(U.t1.y,U.t1.x,e0);tl=select(U.t1.w,U.t1.z,e0);tf=select(U.t2.y,U.t2.x,e0);tc=select(U.t2.w,U.t2.z,e0);
+  amp=select(U.t3.y,U.t3.x,e0);trav=select(U.t3.w,U.t3.z,e0);sq=select(U.t4.y,U.t4.x,e0);gz=select(U.g1.xyz,U.g0.xyz,e0);
+  return vec2f((X-side*U.b.y)*side,Y);}
+fn skinH(th:f32,rq:f32,ax:f32)->f32{let k=K();let du=(th-tu)*rq;let dl=(tl-th)*rq;var h=0.;
+  var win=pow(max(sin(PI*clamp((ax+3.*k)/(U.d.w+6.*k),0.,1.)),1e-5),.6);win*=1.-smoothstep(11.*k,16.*k,max(du,dl));
+  if(du>0.){h-=.45*k*exp(-du*du/(.2*k*k));
+    if(U.d.z>.5){h+=win*amp*smoothstep(0.,amp*2.5+.01,du);}
+    else{let df=(th-tf)*rq;h+=win*amp*smoothstep(-.1*k,amp*1.1+.01,df);let dc=(th-tc)*rq;h-=win*.3*k*(1.-trav)*exp(-dc*dc/(.3*k*k));}}
+  if(dl>0.){h-=.4*k*exp(-dl*dl/(.2*k*k));let LL=(5.-1.5*sq)*k;h+=win*.25*k*sin(PI*clamp(dl/LL,0.,1.));let dd=dl-LL;h-=win*.08*k*exp(-dd*dd/(1.2*k*k));}
+  return h;}
+fn bg()->vec3f{return pow(vec3f(.86,.665,.56)*(.48+.72*U.l.z),vec3f(.95));}
+`;
+const W0=WCOM+`
+@fragment fn fs(@builtin(position) fc:vec4f)->@location(0) vec4f{ // pass 0, once per eye shape: the fixed part of every ray
+  let q=local(fc.xy);let Rl=U.b.w;let z=smax(sqrt(max(Rl*Rl-dot(q,q),0.))-max(length(q)-Rl,0.),U.c.x,3.*K());
+  let p=vec3f(q,z);let r=p-U.en.xyz;let ax=dot(r,U.u.xyz);let qq=r-U.u.xyz*ax;
+  return vec4f(atan2(-dot(qq,U.w.xyz),dot(qq,U.v.xyz)),length(qq),ax,z);}`;
+const WA=WCOM+`@group(0) @binding(1) var T0:texture_2d<f32>;
+@fragment fn fs(@builtin(position) fc:vec4f)->@location(0) vec4f{ // pass A, each frame: skin height, or the ball in the opening
+  let q=local(fc.xy);let s=textureLoad(T0,vec2i(fc.xy),0);let tm=.5*(tu+tl);let th=s.x-PI*floor((s.x-(tm-.5*PI))/PI);
+  let k=K();let R=U.b.z;let Rl=U.b.w;let r2=dot(q,q);
+  if(length(q)>Rl+12.*k){return vec4f(U.c.x,0.,0.,th);}
+  let h=skinH(th,s.y,s.z);let Rh=Rl+h;let z=smax(sqrt(max(Rh*Rh-r2,0.))-max(length(q)-Rh,0.),U.c.x,3.*k);
+  let op=th>tl&&th<tu&&s.z>0.&&s.z<U.d.w&&z>U.e.x;
+  if(!op){return vec4f(z,1.,h,th);}
+  let cr=7.8*k;let c=gz*(U.d.x-cr);let dc=q-c.xy;var zb=-1e3;
+  if(r2<R*R){zb=sqrt(R*R-r2);}if(dot(dc,dc)<cr*cr){zb=max(zb,c.z+sqrt(cr*cr-dot(dc,dc)));}
+  if(zb>U.e.x){return vec4f(zb,2.,0.,th);}
+  return vec4f(z-1.5*k,3.,0.,th);}`; // (the corners' recess: the tear lake beside the ball)
+const WB=WCOM+`@group(0) @binding(1) var T1:texture_2d<f32>;
+fn hash(p:vec2f)->f32{return fract(sin(dot(p,vec2f(127.1,311.7)))*43758.5453);}
+fn iris(q:vec2f,z:f32)->vec4f{let k=K();let a=U.c.y;let p1=U.c.z;let p0=U.c.w;let R=U.b.z;
+  let dI=sqrt(max(R*R-a*a,1.));let c=gz*dI;let p=vec3f(q,z);let rd=vec3f(0.,0.,-1.);let s=dot(c-p,gz)/dot(rd,gz);let v=p+rd*s-c;
+  let e1=normalize(cross(vec3f(0.,1.,0.),gz));let e2=cross(gz,e1);let r=length(v);let an=atan2(dot(v,e2),dot(v,e1));
+  if(r>a){return vec4f(0.);} if(r<p1){return vec4f(.02,.015,.012,1.);}
+  let r0=a-(a-r)*(a-p0)/(a-p1);let er=(a-p1)/(a-p0)-1.;let et=r/r0-1.;
+  let rc0=p0+1.5*k;let rc=a-(a-rc0)*(a-p1)/(a-p0);
+  let N=48.;let ln=log(r/p1);let al=acos(clamp((a-p1)/((a-.75)/cos(.44)),0.,1.));
+  let u1=N*(an-tan(al)*ln)/(2.*PI);let u2=N*(an+tan(al)*ln)/(2.*PI);let f=.5+.12*(cos(2.*PI*u1)+cos(2.*PI*u2));
+  let ab=an*20.;var st=mix(hash(vec2f(floor(ab),3.)),hash(vec2f(floor(ab)+1.,3.)),smoothstep(0.,1.,fract(ab)));st=.6*st+.4*(.5+.5*cos(an*70.));
+  let bq=(r-rc)/(.7*k);let band=exp(-bq*bq);let cell=hash(vec2f(floor(u1),floor(u2)));
+  let crypt=band*step(.6,cell)*smoothstep(.55,.15,abs(fract(u1)-.5)+abs(fract(u2)-.5));
+  let conc=max(0.,-er)*smoothstep(rc,a,r)*pow(.5+.5*cos(2.*PI*(a-r0)/(.45*k)),6.);
+  let rad=max(0.,-et)*(1.-smoothstep(p1,rc,r))*pow(.5+.5*cos(an*2.*PI*p0/(.3*k)),4.);
+  var col=mix(vec3f(.2,.12,.06),vec3f(.42,.27,.13),clamp(.35*f+.65*st,0.,1.));
+  col=mix(col,vec3f(.62,.45,.24),exp(-((r-rc)/(.25*k))*((r-rc)/(.25*k)))*.55);col=mix(col,vec3f(.42,.24,.10),(1.-smoothstep(p1,rc,r))*.35);
+  col*=1.-.55*crypt-.6*conc-.45*rad;col*=1.-.65*smoothstep(a-.6*k,a,r);col=mix(col,vec3f(.05),smoothstep(p1+.15*k,p1,r));
+  return vec4f(col,1.);}
+@fragment fn fs(@builtin(position) fc:vec4f)->@location(0) vec4f{ // pass B: shade from the height map, one light
+  let q=local(fc.xy);let k=K();let Rl=U.b.w;let rr=length(q);let B=bg();
+  if(rr>Rl+12.*k){return vec4f(B,1.);}
+  let L=normalize(vec3f(U.l.x*side,U.l.y,U.l.z));let ip=vec2i(fc.xy);let m=textureLoad(T1,ip,0);let px=1./(U.a.w*U.a.z);
+  // normal from the neighbours of the same surface
+  var gx=0.;var gy=0.;
+  let xl=textureLoad(T1,ip-vec2i(1,0),0);let xr=textureLoad(T1,ip+vec2i(1,0),0);let yu=textureLoad(T1,ip-vec2i(0,1),0);let yd=textureLoad(T1,ip+vec2i(0,1),0);
+  if(xl.y==m.y&&xr.y==m.y){gx=(xr.x-xl.x)/(2.*px);}else if(xr.y==m.y){gx=(xr.x-m.x)/px;}else if(xl.y==m.y){gx=(m.x-xl.x)/px;}
+  if(yu.y==m.y&&yd.y==m.y){gy=(yu.x-yd.x)/(2.*px);}else if(yu.y==m.y){gy=(yu.x-m.x)/px;}else if(yd.y==m.y){gy=(m.x-yd.x)/px;}
+  gx*=side;var n=normalize(vec3f(-gx,-gy,1.));
+  if(m.y>1.5&&m.y<2.5){let cr=7.8*k;let c=gz*(U.d.x-cr);let p=vec3f(q,m.x);n=select(normalize(p),normalize(p-c),length(p-c)<cr+.02);}
+  // the shadow: step the height map toward the light
+  var sh=1.;let p=vec3f(q,m.x);
+  for(var i=1;i<=14;i++){let s=.12*k*f32(i*i)/3.;let qq=p+L*s;let d=vec2f((qq.x*side+side*U.b.y)*U.a.w+.5*U.a.x,U.b.x-qq.y*U.a.w)*U.a.z;
+    let o=textureLoad(T1,vec2i(d),0);if(o.y>0.5&&o.y<1.5){sh=min(sh,clamp(1.-(o.x-qq.z)/(.25*k),0.,1.));}}
+  let dif=max(dot(n,L),0.)*sh;let Hh=normalize(L+vec3f(0.,0.,1.));var col:vec3f;
+  if(m.y>1.5&&m.y<2.5){let ir=iris(q,m.x);let scl=vec3f(.9,.87,.84)*mix(1.,.8,smoothstep(.6,1.,1.-normalize(p).z));
+    let base=select(scl,ir.xyz,ir.w>.5);col=base*(.5+.6*select(dif,(.5+.5*max(dot(gz,L),0.))*sh,ir.w>.5));
+    col+=vec3f(1.)*pow(max(dot(n,Hh),0.),400.)*sh*1.4;}
+  else if(m.y>2.5){col=vec3f(.84,.52,.5)*(.45+.4*dif)+vec3f(.5)*pow(max(dot(n,Hh),0.),120.);}
+  else{let th=m.w;let du=(th-tu);var base=vec3f(.86,.665,.56);if(du>0.&&th<tf){base=mix(base,vec3f(.84,.6,.55),.3);}
+    if(m.z<-.15*k){base=mix(base,vec3f(.82,.5,.47),clamp(-m.z/(.4*k),0.,1.));}   // the margin, where the lip rounds in
+    col=base*(.48+.72*dif)+vec3f(.06)*pow(max(dot(n,Hh),0.),24.)*sh;}
+  return vec4f(mix(pow(col,vec3f(.95)),B,smoothstep(Rl+8.*k,Rl+12.*k,rr)),1.);}`;
+let gpu=null,gpuMs=0,gpuBusy=false,gpuKey='',gpuShape='';
+async function initGPU(){
+  if(!navigator.gpu)return;const ad=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});if(!ad)return;
+  const dev=await ad.requestDevice(),cvs=document.createElement('canvas');cvs.id='gpu';cvs.className='trace';stage.insertBefore(cvs,cv);
+  const ctx=cvs.getContext('webgpu'),fmt=navigator.gpu.getPreferredCanvasFormat();ctx.configure({device:dev,format:fmt,alphaMode:'opaque',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_DST});
+  dev.lost.then(i=>{console.error('WebGPU lost: '+i.reason+' '+i.message);gpu=null});
+  dev.addEventListener('uncapturederror',e=>console.error('WebGPU: '+e.error.message));
+  const mk=(code,f)=>{const m=dev.createShaderModule({code});m.getCompilationInfo().then(i=>i.messages.forEach(x=>console.error('WGSL '+x.lineNum+': '+x.message)));return dev.createRenderPipeline({layout:'auto',vertex:{module:m,entryPoint:'vs'},fragment:{module:m,entryPoint:'fs',targets:[{format:f}]},primitive:{topology:'triangle-list'}})};
+  const p0=mk(W0,'rgba32float'),pA=mk(WA,'rgba32float'),pB=mk(WB,fmt);
+  const buf=dev.createBuffer({size:256+16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+  dev.pushErrorScope('validation');
+  gpu={dev,ctx,cvs,fmt,p0,pA,pB,buf,tex:null};
+  const err=await dev.popErrorScope();if(err)throw err;
+}
+function gpuTextures(w,h){const g=gpu,d=g.dev,T=f=>d.createTexture({size:[w,h],format:f,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_SRC});
+  g.t0=T('rgba32float');g.t1=T('rgba32float');g.out=T(g.fmt);g.w=w;g.h=h;
+  g.b0=d.createBindGroup({layout:g.p0.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:g.buf}}]});
+  g.bA=d.createBindGroup({layout:g.pA.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:g.buf}},{binding:1,resource:g.t0.createView()}]});
+  g.bB=d.createBindGroup({layout:g.pB.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:g.buf}},{binding:1,resource:g.t1.createView()}]});}
+function traceVals(){ // the uniforms: shape first (pass 0 re-runs only when these change), then the moving lids and gaze
+  const k=G.k,Rl=G.R+1.84*k,BX=P.iicd/2-G.en[0];
+  const per=E.map(e=>{const yU=yAt(e.U),q0=sub([0,yU,Math.sqrt(Math.max(G.R*G.R-yU*yU,1))],G.en),rho=len(sub(q0,mul(G.u,dot(G.u,q0)))),tr=Math.max(0,yU-G.shut);
+    const tc=e.tu+P.crease*k/rho,tf=Math.max(e.tu+.05,tc-.5*P.fold*tr/rho),tv=clamp(tr/(DEF.mrd1-SHUT)/k,0,1.3),a=e.yaw*D2R,b=e.pit*D2R;
+    return{tc,tf,tv,amp:1.2*k*P.fold*tv,gz:[Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b)]}});
+  const v=[W,H,RS,S, eyeY(),BX,G.R,Rl, Rl*.58,G.iris,G.pupil,2*k, G.apex,k,P.crease<.2?1:0,G.lax, G.zmin,0,0,0, ...G.en,0,...G.u,0,...G.v,0,...G.w,0,-.40,.49,.76,0,
+    E[0].tu,E[1].tu,E[0].tl,E[1].tl, per[0].tf,per[1].tf,per[0].tc,per[1].tc, per[0].amp,per[1].amp,Math.min(1,per[0].tv),Math.min(1,per[1].tv), E[0].squint,E[1].squint,0,0, ...per[0].gz,0,...per[1].gz,0];
+  const r=(Rl+12*k)*S,Wp=W*RS,Hp=H*RS;v.boxes=[-1,1].map(sd=>{const cx=W/2+sd*BX*S,x0=Math.max(0,(cx-r)*RS),y0=Math.max(0,(eyeY()-r)*RS),x1=Math.min(Wp,(cx+r)*RS),y1=Math.min(Hp,(eyeY()+r)*RS);return[x0,y0,Math.max(1,x1-x0),Math.max(1,y1-y0)]});
+  return v;
+}
+function gpuFrame(v){
+  const g=gpu,Wp=Math.round(W*RS),Hp=Math.round(H*RS);
+  if(g.cvs.width!==Wp||g.cvs.height!==Hp){g.cvs.width=Wp;g.cvs.height=Hp;g.cvs.style.height=H+'px';gpuTextures(Wp,Hp);gpuShape=''}
+  const key=v.join(',');if(key===gpuKey||gpuBusy)return; // nothing moved: the last frame stands
+  const shape=[W,H,RS,...v.slice(0,40)].join(',');const full=shape!==gpuShape;gpuKey=key;
+  g.dev.queue.writeBuffer(g.buf,0,new Float32Array(v));const enc=g.dev.createCommandEncoder();
+  const pass=(pipe,bind,view,boxes)=>{const p=enc.beginRenderPass({colorAttachments:[{view,loadOp:'load',storeOp:'store'}]});p.setPipeline(pipe);p.setBindGroup(0,bind);
+    for(const b of boxes){p.setScissorRect(...b);p.draw(3)}p.end()};
+  const all=[[0,0,Wp,Hp]],eyes=v.boxes.map(b=>{const x=Math.floor(b[0]),y=Math.floor(b[1]);return[x,y,Math.min(Wp-x,Math.ceil(b[2])+1),Math.min(Hp-y,Math.ceil(b[3])+1)]});
+  if(full){pass(g.p0,g.b0,g.t0.createView(),all);gpuShape=shape} // the fixed part, once per eye shape
+  pass(g.pA,g.bA,g.t1.createView(),full?all:eyes);pass(g.pB,g.bB,g.out.createView(),full?all:eyes);
+  enc.copyTextureToTexture({texture:g.out},{texture:g.ctx.getCurrentTexture()},[Wp,Hp]);
+  const t0=performance.now();g.dev.queue.submit([enc.finish()]);gpuBusy=true;
+  g.dev.queue.onSubmittedWorkDone().then(()=>{gpuBusy=false;const ms=performance.now()-t0;if(!full)gpuMs=gpuMs?gpuMs*.8+ms*.2:ms;glMs=gpuMs;
+    if(!FIXRS){if(gpuMs>28&&RS>.5){RS=Math.max(.5,RS-.125);gpuMs=0}else if(gpuMs<9&&RS<1){RS=Math.min(1,RS+.125);gpuMs=0}}});
+}
+
+// WebGPU path left off: never verified on a real device, and on tablets it took over the RTX view (John: "RTX on has no effect")
+// initGPU().catch(e=>{console.warn('WebGPU off: '+e);gpu=null});
+let last=performance.now(),acc={s:0,f:0,n:0},shown=0;
+window.__eye={backend:()=>gpu?'webgpu':gl?'webgl':'none',setRS:r=>{RS=r;FIXRS=true},glMs:()=>glMs,stats:{},P:()=>P,T,E,G:()=>G,lashes,look:(g,s)=>{hold={g,until:now+s}},show:e=>{const C=arch(e.U,P.crease*G.k,true),yu=yAt(e.U);return P.crease*G.k-.5*P.fold*Math.max(0,yu-G.shut)}};
+function frame(t){
+  const dt=Math.min(.05,(t-last)/1000);last=t;now=t/1000;
+  if(T.auto&&now>nextBlink){E.forEach(e=>blink(e,.1,0,.2));nextBlink=now+2+Math.random()*4}
+  const t0=performance.now();for(const e of E)step(e,dt);const t1=performance.now();
+  cx.setTransform(DPR,0,0,DPR,0,0);
+  if(T.rtx&&gpu){glc.style.display='none';gpu.cvs.style.display='';gpuFrame(traceVals());cx.clearRect(0,0,W,H)}
+  else if(T.rtx&&gl){if(gpu)gpu.cvs.style.display='none';glc.style.display='';traceFrame();cx.clearRect(0,0,W,H)}
+  else{glc.style.display='none';if(gpu)gpu.cvs.style.display='none';const g=cx.createRadialGradient(W/2,H*.3,W*.05,W/2,H*.4,W*.7);g.addColorStop(0,'#e2b79d');g.addColorStop(1,'#c99478');cx.fillStyle=g;cx.fillRect(0,0,W,H)}
+  for(const e of E)drawEye(e,dt);const t2=performance.now();
+  acc.s+=t1-t0;acc.f+=t2-t0;acc.n++;
+  if(now-shown>.5){shown=now;const s=acc.s/acc.n,f=acc.f/acc.n;window.__eye.stats={solve:s,frame:f};
+    document.getElementById('hSolve').textContent=s.toFixed(2)+' ms';document.getElementById('hFrame').textContent=f.toFixed(1)+' ms';document.getElementById('hGl').textContent=T.rtx&&(gl||gpu)?(gpu?'WebGPU ':'WebGL ')+glMs.toFixed(1)+' ms, '+Math.round(W*RS)+' × '+Math.round(H*RS):'off';
+    const e=E[1];document.getElementById('hGaze').innerHTML=`Right eye: <b>${Math.abs(e.yaw).toFixed(0)}° ${e.yaw>=0?'out':'in'}, ${Math.abs(e.pit).toFixed(0)}° ${e.pit>=0?'up':'down'}</b>`;acc={s:0,f:0,n:0}}
+  requestAnimationFrame(frame);
+}
+const start=d=>{if(d&&d.P)P={...DEF,...d.P};if(d&&d.T)Object.assign(T,d.T);showP();syncT();rebuild();size();requestAnimationFrame(frame)};
+window.claude?.hot?.snapshot?.(()=>({P,T}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
