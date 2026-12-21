@@ -29,7 +29,7 @@ The lid's height over the pupil, h(t), rises steadily with t, so each target is 
 - lower lid: h = −5.63 mm (MRD2)
 - shut line: h = −4.06 mm
 
-Three searches, 1.0 s in Python (`eye.py`; 6.3 s in the original Emberwood code).
+Three searches, 1.0 s in Python (`eye.py`).
 
 ## Implications
 
@@ -102,9 +102,8 @@ The whole solver is [`eye.py`](eye.py): 86 lines, numpy only. It holds the circl
 ### Input
 
 `FRAME.json`, a few numbers in mm: the ball's centre `c` and radius `R`, the inner corner `en` and outer corner `ex` in
-the head's frame, and `side` (+1 or -1). [`tests/data/eye_frame.json`](tests/data/eye_frame.json) is the Emberwood head's
-right eye, read from the eye stage that `tools/solvers/face/eye_region.py` wrote (the ball is a sphere fitted to the eye
-mesh, and the corners are the ends of the lid's wet row).
+the head's frame, and `side` (+1 or -1). [`tests/data/eye_frame.json`](tests/data/eye_frame.json) is a
+right eye: the ball is a sphere fitted to the eye mesh, and the corners are the ends of the lid's wet row.
 
 ### Output
 
@@ -113,13 +112,12 @@ edges and the shut seam. `frame()` returns the upper and lower edges for one bli
 
 ### Test
 
-`tests/test_reported.py` reproduces the run reported on 2026-12-21 (Emberwood `corners_cf.py energy=0 attach=1`, commit
-07cfc64). It checks that all three targets are hit, that the opening is 25.60 mm wide, that the upper peak sits +1.24 mm
+`tests/test_reported.py` reproduces the reference run of 2026-12-21. It checks that all three targets are hit, that the opening is 25.60 mm wide, that the upper peak sits +1.24 mm
 toward the ear, that the lower low point sits -1.60 mm toward the nose, that the inner run off the ball is 8.93 mm, and
 that the edge lengths are 35.91, 31.47 and 31.93 mm. It also checks that the edges match that run's own output
 (`tests/data/reference_edges.npz`): the difference is exactly 0.
 
-### Changes from the Emberwood code
+### Changes from the first implementation
 
 - **Speed:** points are mapped back to 3D in one array operation. That takes the solve from 6.3 s to 1.0 s, with the
   same edges.
@@ -131,7 +129,7 @@ that the edge lengths are 35.91, 31.47 and 31.93 mm. It also checks that the edg
 
 The upper peak sits toward the ear (measured: 0.35 mm toward the nose), the lower low point sits toward the nose
 (measured: toward the ear), and the inner run is 8.9 mm (measured: 6 to 6.5). The solve does not model the cornea's bulge
-under the lid or the lid's thickness. Research notes are in Emberwood's `docs/face/one-solve-eye.md`.
+under the lid or the lid's thickness.
 
 ### Run
 
