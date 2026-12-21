@@ -33,6 +33,17 @@ The shut line is where the upper and lower pockets meet, set by the gaze limits:
 
     m = R (θ_up − θ_down) = 12.23 × (27.7° − 46.7°) × π/180 = −4.06 mm
 
+**Why the shape is forced.** Each lid is a tight washing line pulled across a ball and tied at two posts. It can only
+lie in a circle, and the only thing left to choose is how far it tilts about the line between the posts.
+
+- The posts (corners) are fixed by bone.
+- Even tension makes the line a circle.
+- Turning the eye leaves the ball where it was, so gaze changes nothing but the target height.
+- The lower lid is the shortest line between the corners, and the upper lid must meet it at the shut line.
+- Lashes, the fold and the tear lake hang off that circle, and the iris pleats off the pupil's ring.
+
+That leaves no free knob to hide an error. A wrong result points to a wrong input.
+
 ## Solver
 
 The lid's height over the pupil, h(t), rises steadily with t, so each target is a bisection:
