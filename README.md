@@ -1,0 +1,145 @@
+# The eye in two numbers
+
+## Formulation
+
+The eyeball is a sphere of radius R = 12.23 mm. Each lid edge is a line under tension T, pulled sideways within the
+ball's surface by the lid sheet with force N per unit length:
+
+    N = T · k_g
+
+With N uniform, the geodesic curvature k_g is constant, so the edge is a circle: the cut of the sphere by a plane.
+
+The two corners are fixed in bone, so the plane must contain the line through them. With v, w unit vectors square to
+that line, its normal is
+
+    n(t) = cos t · w + sin t · v
+
+and each lid is one number, the turn t. Where a corner sits off the ball, the edge runs straight from it to its tangent
+point on the circle. The lid takes the arc in front of the ball.
+
+The shut line is where the upper and lower pockets meet, set by the gaze limits:
+
+    m = R (θ_up − θ_down) = 12.23 × (27.7° − 46.7°) × π/180 = −4.06 mm
+
+## Solver
+
+The lid's height over the pupil, h(t), rises steadily with t, so each target is a bisection:
+
+- upper lid: h = +3.65 mm (MRD1)
+- lower lid: h = −5.63 mm (MRD2)
+- shut line: h = −4.06 mm
+
+Three searches, 1.0 s in Python (`eye.py`; 6.3 s in the original Emberwood code).
+
+## Implications
+
+From the geometry alone:
+
+- **Animation is a lookup.** Turning the ball about its centre leaves the sphere unchanged and the corners stay in
+  bone, so h(t) is the same at every gaze. Tabulate it once per corner pair (0.5 s); each frame is two lookups
+  (0.9 ms). For blink b (0 open, 1 shut) and pupil height y_p:
+
+      upper target = (1 − b)(y_p + 3.65) − 4.06 b
+      lower target = (1 − b)(0.4 y_p − 5.63) − 4.11 b
+
+- **Lid shapes** at rest, through a blink and in every gaze direction are circles of the same family.
+- **The tear duct opening** is the inner corner's tangent point. The straight run from it to the corner is bare of
+  lashes and, with the ball, forms a wedge of half-angle about 18°; a wetting liquid fills a wedge when half-angle plus
+  contact angle is under 90° (Concus and Finn 1969), so the wedge is the tear lake.
+- **Tears spill** at the lower circle's lowest point, once the meniscus radius passes about 1.5 mm, where gravity
+  across the lid (ρ g Δh) matches surface tension (γ / r).
+- **Lashes** grow where the lid rests on the ball, curl away from the opening and mirror across the shut line, so upper
+  lashes sweep up and lower ones down; they turn with the edge in gaze (upper tips 14° at rest, 31° looking 15° up).
+- **The fold** stores the skin the edge travels from shut to open (7.7 mm), folded at the crease. Visible lid shrinks
+  looking up and grows looking down (4.4 and 7.8 mm, against 6.1 at rest).
+- **Crow's feet** run out radially from the outer corner, across the closing muscle's ring of fibres.
+- **The other eye** is the mirror image.
+
+With one extra number each: corner spacing (bone), the shut line (gaze limits), crease height, lash length, the
+epicanthal fold (nasal bridge height), single against double lid (whether the skin is anchored at the crease), eye
+types (East Asian, doe, hooded: parameter sets), and age (section below).
+
+Not explained: the side of each lid's peak and the blunt outer corner (the model peaks the upper lid 1.2 mm toward the
+ear; measured is 0.35 toward the nose), lash curl and lift (guessed), and the teardrop's shape (drop physics, not lids).
+
+## Development
+
+The same geometry reads as the order in which the eye is built.
+
+1. **Corners first.** The corners form at Carnegie stages 19 to 21, before the lids fuse (week 8) and before the eye
+   moves (week 14) (PMC5102278). So they are fixed inputs, as in the model.
+2. **Shapes grown without gravity.** The ratio of weight to tension is Bo = ρ g R² / T: 0.38 for the adult ball but
+   0.003 to 0.01 at fusion, when the eye is 1 to 2 mm across. The lid lines are laid down as pure tension shapes, the
+   circles; gravity is a later small correction.
+3. **The pockets are carved by the turning eye.** The lids stay fused from week 8 to weeks 16 to 24 while the eye turns
+   beneath them. The cornea does not bond, so the pocket is the area it sweeps. Each pocket depth equals the arc it
+   feeds plus the cornea's radius (5.3 mm): the upper pocket is deeper (15.3 against 10.9 mm, PMC3991394) because the
+   eye looks down further than up, and the two meet at the shut line, −4.06 mm.
+4. **Only the upper lid grew.** Skin grows only past about 10% stretch (Buganza Tepole 2011). The lower lid is the
+   shortest line between the corners plus 1%: it never grew. The upper lid is 1.148 times the shut line, the record of
+   the levator, which arrives in week 12 while the lids are still fused. The 10% threshold alone gives 1.10, so 4 to 5%
+   is unexplained.
+5. **Lashes on the seam.** Lash follicles form along the fused edge in week 11 (PMC5102278), so lashes lie where the two
+   lids met on the ball.
+6. **After birth, the solve by age.** With published ball length, inner-corner spacing and pupil spacing at each age:
+
+| Stage | Opening, model | Opening, published | Outer corners apart, model | Published |
+| --- | --- | --- | --- | --- |
+| Newborn | 15.7 mm | 18.9 | 55.9 | 61.6 |
+| 3 years | 21.5 | 23.0 | 70.2 | 72.0 |
+| Adult | 26.1 | 26.5 | 84.2 | 84.8 |
+
+   Published inputs: ball length 16.2 mm at birth and 21.8 at 3 years (PubMed 34116120); inner-corner spacing 24.5 and
+   27.3 mm (Strömland 1999); pupil spacing 40.5 and 49.5 mm. Our own inputs: lid heights and corner depths scaled with
+   the ball. The newborn falls short because the only infant pupil spacing published is for near vision, and because
+   the front of the eye is born nearly full size (cornea 85% of adult) while the length is 67%; uniform scaling
+   shrinks the front too much. That uneven growth is why babies' eyes look big.
+
+## Code
+
+The whole solver is [`eye.py`](eye.py): 86 lines, numpy only. It holds the circle per lid, the three searches, the lid table cached per corner pair, and the blink and gaze lookup.
+
+### Input
+
+`FRAME.json`, a few numbers in mm: the ball's centre `c` and radius `R`, the inner corner `en` and outer corner `ex` in
+the head's frame, and `side` (+1 or -1). [`tests/data/eye_frame.json`](tests/data/eye_frame.json) is the Emberwood head's
+right eye, read from the eye stage that `tools/solvers/face/eye_region.py` wrote (the ball is a sphere fitted to the eye
+mesh, and the corners are the ends of the lid's wet row).
+
+### Output
+
+Polylines in mm in the ball's frame (x toward the ear, y up, z forward). `solve()` returns the upper and lower open
+edges and the shut seam. `frame()` returns the upper and lower edges for one blink amount (0 to 1) and gaze pitch.
+
+### Test
+
+`tests/test_reported.py` reproduces the run reported on 2026-12-21 (Emberwood `corners_cf.py energy=0 attach=1`, commit
+07cfc64). It checks that all three targets are hit, that the opening is 25.60 mm wide, that the upper peak sits +1.24 mm
+toward the ear, that the lower low point sits -1.60 mm toward the nose, that the inner run off the ball is 8.93 mm, and
+that the edge lengths are 35.91, 31.47 and 31.93 mm. It also checks that the edges match that run's own output
+(`tests/data/reference_edges.npz`): the difference is exactly 0.
+
+### Changes from the Emberwood code
+
+- **Speed:** points are mapped back to 3D in one array operation. That takes the solve from 6.3 s to 1.0 s, with the
+  same edges.
+- **Blink fix:** past about 88% of a blink, the upper lid's target falls below the corner line, where its own branch
+  cannot reach. In the original it stopped at -3.15 mm and the eye never shut (a 1 mm gap). Here it moves onto the
+  lower branch, the shut seam's own, and meets the lower lid.
+
+### Known faults (from the model, not this port)
+
+The upper peak sits toward the ear (measured: 0.35 mm toward the nose), the lower low point sits toward the nose
+(measured: toward the ear), and the inner run is 8.9 mm (measured: 6 to 6.5). The solve does not model the cornea's bulge
+under the lid or the lid's thickness. Research notes are in Emberwood's `docs/face/one-solve-eye.md`.
+
+### Run
+
+```
+python3 eye.py tests/data/eye_frame.json            # the three searches
+python3 eye.py tests/data/eye_frame.json --blink    # also the tables and a blink and gaze sequence
+python3 -m pytest -q tests                           # reproduces the reported run
+```
+
+Times on a small cloud container (2 cores): the solve takes 1.0 s, the two tables 0.5 s on the first run and 0.01 s from
+the cache, and a frame takes 0.9 ms.
