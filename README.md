@@ -106,6 +106,10 @@ From the geometry alone:
   (one 3 × 3 matrix a frame), and a blink changes only the two plane normals, n = cos t w + sin t v, from the table.
   There is nothing to rebuild or skin between frames and no acceleration structure to refit. The other eye reuses
   the same planes mirrored. Lashes are the only part that needs per-strand geometry.
+  Once the lid is given thickness (1.84 mm) and the fold rolls off its edge, the skin is no longer a plane: it is
+  traced as a distance field marched around the closed-form ball, with the opening still the same plane test. Measured
+  in software on the CPU (headless Chromium, SwiftShader, no GPU), both eyes with one ray and one shadow ray a pixel
+  take 54 ms at 534 × 267 and 175 ms at 1068 × 534; the lid lookups take 0.1 ms of that.
 
 With one extra number each: corner spacing (bone), the shut line (gaze limits), crease height, lash length, the
 epicanthal fold (nasal bridge height), single against double lid (whether the skin is anchored at the crease), eye
