@@ -23,7 +23,7 @@ const tOf=p=>{const nn=nrm(cross(uE,sub(p,ENe)));let t=Math.atan2(dot(nn,vE),dot
 const med=a=>{const s=[...a].sort((x,y)=>x-y);return s[s.length>>1]};
 const tU0=med(M.wetU.map(p=>tOf(toE(p)))),tL0=med(M.wetL.map(p=>tOf(toE(p))));
 const yU0=yAt(pencil(ENe,EXe,tU0,R,80)),yL0=yAt(pencil(ENe,EXe,tL0,R,80));
-const tUr=lookup(tab,yU0),tLr=lookup(tab,yL0),apex=R+.65*k,shut=SHUT*k;
+const tUr=lookup(tab,yU0),tLr=lookup(tab,yL0),apex=R+1.154*k,shut=SHUT*k;
 // which way a turn of the plane turns its points about the corner line (world frame)
 const uW=nrm(sub(M.EX,M.EN)),fromE=v=>add(add(mul(ex0,v[0]),mul(ey0,v[1])),mul(AX,v[2]));
 const nnAt=t=>fromE(add(mul(wE,Math.cos(t)),mul(vE,Math.sin(t))));
@@ -390,7 +390,7 @@ cvs.addEventListener('pointermove',ev=>{const[x,y]=pt(ev);
   // the pointer on a screen 150 mm away, the picture spanning 600 x 400 mm of it
   const yl=clamp(Math.atan2(x*300,P.dist)/D2R,-44.4,44.8),pp=clamp(Math.atan2(y*200,P.dist)/D2R,-46.7,27.7);st.ptr=[yl,pp]});
 cvs.addEventListener('pointerleave',()=>{st.ptr=null});
-cvs.addEventListener('pointerdown',ev=>{const[x,y]=pt(ev);if(st.mode==='unfold'){st.drag=[x,y,...st.orb];cvs.setPointerCapture(ev.pointerId)}else E.forEach(e=>blink(e,.1,0,.2))});
+cvs.addEventListener('pointerdown',ev=>{const[x,y]=pt(ev);if(st.mode==='unfold'){st.drag=[x,y,...st.orb];cvs.setPointerCapture(ev.pointerId)}else E.forEach(e=>blink(e,.076,.058,.438))});
 cvs.addEventListener('pointerup',()=>{st.drag=null});
 document.querySelectorAll('[data-cu]').forEach(b=>b.addEventListener('click',()=>{st.mode=b.dataset.cu;document.querySelectorAll('[data-cu]').forEach(c=>c.setAttribute('aria-pressed',c===b));
   document.getElementById('cuUnfold').style.display=st.mode==='unfold'?'':'none';st.dirty=true}));

@@ -10,9 +10,14 @@ import hashlib, json, os, sys, time
 import numpy as np
 
 MRD1, MRD2, SHUT = 3.65, 5.63, -4.06   # mm over the pupil: MRD1, MRD2 (PMC10371930); shut seam from the sac's gaze asymmetry
-APEX = 12.88                           # cornea apex ahead of the ball centre, mm (sets the pupil's height under gaze)
+CORNEA, LIMBUS = 7.8, 5.855           # cornea's front radius, mm; limbus half-width, mm (white-to-white 11.71, PubMed 15778595)
+def apex(R):                           # cornea apex ahead of the ball centre: the cornea sphere meets the ball at the limbus
+    return np.sqrt(R * R - LIMBUS ** 2) - np.sqrt(CORNEA ** 2 - LIMBUS ** 2) + CORNEA
+APEX = float(apex(12.23))              # 13.38 mm at R 12.23 (was 12.88, which put the limbus at 4.74 mm); sets the pupil's height under gaze
 TURNS = np.linspace(-1.55, 1.55, 621)  # scan grid for the plane's turn, rad
-DOWN, UP, FPS = 0.10, 0.20, 30         # blink down and up phases, s (Evinger 1991); upper lid follows gaze 1:1 (Becker 1988)
+FPS = 30                               # upper lid follows gaze 1:1 (Becker 1988)
+CLOSE, SHUT_HOLD, OPEN = 0.076, 0.058, 0.438   # blink phases, s (Kwon 2013, voluntary blinks, 600 fps, PubMed 23760297)
+OPEN_FAST = 0.75                       # share of the opening in the fast rise (guessed: the measured curve rises fast, then slowly)
 LOWER_GAZE = 0.4                       # lower lid follows gaze 0.4:1 (guessed)
 
 
@@ -64,8 +69,19 @@ def lookup(tab, target):               # the turn for a height: the nearest brac
     (y0, t0), (y1, t1) = sorted([(y[j - 1], t[j - 1]), (y[j + 1], t[j + 1])]); return float(np.interp(target, (y0, y1), (t0, t1)))
 
 
+def blink(s, close=CLOSE, hold=SHUT_HOLD, opn=OPEN):
+    """How far shut (0 open, 1 shut) at s seconds into a blink: a minimum-jerk close from rest, a hold, then a critically
+    damped rise carrying OPEN_FAST plus a slow tail, normalised to end open. The fast rise's time constant gives the measured
+    opening peak, 157 mm/s on a 9.83 mm aperture (Kwon 2013); the tail reaches 97% at the end of the measured opening
+    before the normalising (t1 19.17 ms and t2 206.6 ms, solved for those two conditions; both stretch with opn)."""
+    s = np.asarray(s, float); k = opn / OPEN; t1 = 0.019175 * k; t2 = 0.20658 * k
+    op = lambda u: OPEN_FAST * (1 - (1 + u / t1) * np.exp(-u / t1)) + (1 - OPEN_FAST) * (1 - np.exp(-u / t2))
+    c = np.clip(s / close, 0, 1); u = np.clip(s - close - hold, 0, opn)
+    return np.where(s <= close, 10 * c ** 3 - 15 * c ** 4 + 6 * c ** 5, np.where(s <= close + hold, 1.0, 1 - op(u) / op(opn)))
+
+
 def frame(TU, TL, en, ex, R, n, blink, pitch_deg):  # blink 0..1, gaze pitch in degrees (+ up): two lookups
-    yp = APEX * np.sin(np.radians(pitch_deg))
+    yp = apex(R) * np.sin(np.radians(pitch_deg))
     up = (1 - blink) * (yp + MRD1) + blink * SHUT; lo = (1 - blink) * (LOWER_GAZE * yp - MRD2) + blink * (SHUT - 0.05)
     if up < np.nanmin(TU['y']):        # below the corner line the upper lid is on the lower branch (the shut seam's own)
         return lid(en, ex, lookup(TL, up), R, n, 0), lid(en, ex, lookup(TL, lo), R, n, 0)
@@ -81,6 +97,6 @@ if __name__ == '__main__':
     print('solve %.1f s: heights %s' % (time.time() - t0, {k: round(y_at(X), 3) for k, X in E.items()}))
     if '--blink' in sys.argv:
         t0 = time.time(); TU, TL = table(en, ex, R, 48, 1), table(en, ex, R, 48, 0); t1 = time.time()
-        B = [np.sin(np.pi / 2 * s / DOWN) if s < DOWN else np.cos(np.pi / 2 * (s - DOWN) / UP) for s in np.arange(0, DOWN + UP, 1 / FPS)]
+        B = blink(np.arange(0, CLOSE + SHUT_HOLD + OPEN, 1 / FPS))
         F = [frame(TU, TL, en, ex, R, 48, b, p) for b, p in [(b, 0) for b in B] + [(0, p) for p in (15, 0, -20)]]
         print('tables %.2f s, %d frames at %.2f ms each' % (t1 - t0, len(F), 1000 * (time.time() - t1) / len(F)))

@@ -19,7 +19,7 @@ def test_reported_numbers():
     assert abs(np.linalg.norm(ex - en) - 25.60) < 0.01
     assert abs(E['upper'][np.argmax(E['upper'][:, 1]), 0] - 1.236) < 0.01
     assert abs(E['lower'][np.argmin(E['lower'][:, 1]), 0] + 1.600) < 0.01
-    on = np.flatnonzero(np.minimum(np.linalg.norm(E['upper'], axis=1) - R, np.linalg.norm(E['upper'] - [0, 0, 12.88 - 7.8], axis=1) - 7.8) < 0.05)
+    on = np.flatnonzero(np.minimum(np.linalg.norm(E['upper'], axis=1) - R, np.linalg.norm(E['upper'] - [0, 0, eye.APEX - 7.8], axis=1) - 7.8) < 0.05)
     assert abs(np.linalg.norm(np.diff(E['upper'][:on[0] + 1], axis=0), axis=1).sum() - 8.927) < 0.01
     for k, v in (('upper', 35.914), ('lower', 31.474), ('shut', 31.931)): assert abs(L(E[k]) - v) < 0.01
 
@@ -33,6 +33,6 @@ def test_blink_lookup():
     TU, TL = eye.table(en, ex, R, 48, 1, os.path.join(HERE, '..', 'cache')), eye.table(en, ex, R, 48, 0, os.path.join(HERE, '..', 'cache'))
     for b, p in ((0, 0), (0.5, 0), (0.9, 0), (1, 0), (0, 15), (0, -20)):   # (0.9 and 1: the upper lid past the corner line)
         U, Lo = eye.frame(TU, TL, en, ex, R, 48, b, p)
-        yp = 12.88 * np.sin(np.radians(p))
+        yp = eye.APEX * np.sin(np.radians(p))
         assert abs(eye.y_at(U) - ((1 - b) * (yp + 3.65) + b * -4.06)) < 0.05
         assert abs(eye.y_at(Lo) - ((1 - b) * (0.4 * yp - 5.63) + b * -4.11)) < 0.05
