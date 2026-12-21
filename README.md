@@ -2,6 +2,18 @@
 
 ## Formulation
 
+The eye is a camera on a ball joint, with a wiper over the lens.
+
+- **The camera sets the size.** The cornea (43 D) and lens (19 D) together give 58.6 D, which focuses at 24.4 mm, so
+  the ball's radius is about 12.2 mm (Gullstrand schematic eye). The eye grows until the image is sharp.
+- **Pressure keeps it a sphere.** The eye's inner pressure p_i against its wall tension holds the shape:
+  T_wall = p_i R / 2.
+- **The ball joint.** The camera turns about its own centre, which maps the sphere onto itself. The socket and the lid
+  corners, fixed in bone, do not move.
+- **The wiper.** Each lid edge is a taut line pressed on the ball. Every line on a sphere bends toward the centre by
+  1/R, so the edge presses evenly along its whole length (p = T / R) and wipes the whole lens. Its shape within the
+  surface comes from the sideways balance below.
+
 The eyeball is a sphere of radius R = 12.23 mm. Each lid edge is a line under tension T, pulled sideways within the
 ball's surface by the lid sheet with force N per unit length:
 
@@ -29,7 +41,7 @@ The lid's height over the pupil, h(t), rises steadily with t, so each target is 
 - lower lid: h = −5.63 mm (MRD2)
 - shut line: h = −4.06 mm
 
-Three searches, 1.0 s in Python (`eye.py`).
+Three searches, 1.0 s in Python (eye.py).
 
 ## Implications
 
