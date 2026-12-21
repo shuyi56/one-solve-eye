@@ -93,6 +93,19 @@ From the geometry alone:
     the other way, into concentric contraction furrows.
   The collarette (the boundary between the sphincter's inner zone and the dilator's, a remnant of the fetal pupillary
   membrane) and the crypts beside it are published anatomy, not derived here.
+- **Ray tracing is a few closed-form tests a ray, with no mesh.** Every part is a sphere, a plane or a ring, so:
+  - a camera ray meets the ball in one quadratic, |o + s d − c|² = R²;
+  - the hit point x shows the white or iris only if it lies between the two lid planes, n_up · x < d_up and
+    n_low · x > d_low (two dot products); otherwise the ray has hit lid skin;
+  - the cornea is a second sphere (radius 7.7 mm, Gullstrand), so the bend to the iris is one more quadratic and
+    Snell's law;
+  - the iris is a flat ring: one ray-plane test and a radius check, and the pupil's size enters by pulling the hit
+    radius back through the map above, r = a − (a − r')(a − p)/(a − p'), so a pupil change rewrites no texture;
+  - a shadow ray toward a light uses the same two plane tests, so the lids' shadow on the ball is exact.
+  Gaze needs no new geometry: the sphere is unchanged by the turn, so the ray is turned into the eye's frame instead
+  (one 3 × 3 matrix a frame), and a blink changes only the two plane normals, n = cos t w + sin t v, from the table.
+  There is nothing to rebuild or skin between frames and no acceleration structure to refit. The other eye reuses
+  the same planes mirrored. Lashes are the only part that needs per-strand geometry.
 
 With one extra number each: corner spacing (bone), the shut line (gaze limits), crease height, lash length, the
 epicanthal fold (nasal bridge height), single against double lid (whether the skin is anchored at the crease), eye
