@@ -54,6 +54,22 @@ From the geometry alone:
   looking up and grows looking down (4.4 and 7.8 mm, against 6.1 at rest).
 - **Crow's feet** run out radially from the outer corner, across the closing muscle's ring of fibres.
 - **The other eye** is the mirror image.
+- **The iris pattern follows from the iris being a flat ring that the pupil stretches.** The outer edge is fixed at the
+  limbus, a = 5.85 mm (white-to-white 11.71 ± 0.42 mm, PubMed 15778595); the pupil radius p moves between about 1 and
+  4.5 mm (diameter under 2 to about 9 mm). Taking the simplest even map from one pupil size to another,
+
+      r' = a − (a − r)(a − p')/(a − p)
+
+  the ring's width scales by (a − p')/(a − p) and a circle at radius r stretches by r'/r, most at the pupil and not at
+  all at the root. Three consequences (derived), each matching a published feature:
+  - lines along radii stay radial at every pupil size, so the stroma's ridges and vessels run straight from root to
+    pupil;
+  - when the pupil narrows, circles near the pupil shrink most (by 1.5/4 from wide open to small), so the tissue there
+    pleats into fine radial folds, the scalloped ruff at the pupil's edge (radial folds of Schwalbe);
+  - when the pupil widens, the ring narrows (4.35 mm wide at p = 1.5 to 1.85 mm at p = 4, a 0.43 squeeze), so it folds
+    the other way, into concentric contraction furrows.
+  The collarette (the boundary between the sphincter's inner zone and the dilator's, a remnant of the fetal pupillary
+  membrane) and the crypts beside it are published anatomy, not derived here.
 
 With one extra number each: corner spacing (bone), the shut line (gaze limits), crease height, lash length, the
 epicanthal fold (nasal bridge height), single against double lid (whether the skin is anchored at the crease), eye
