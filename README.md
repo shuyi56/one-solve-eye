@@ -206,9 +206,12 @@ the same model in the browser: the lid circles from one table of edge height aga
 wide open, lashes and creases from the lid edges, a ray-traced view, and a close-up of a traced head (live view, the
 trace itself, a 3D unfold and crying on the eye).
 
-- `page.html` is the eye solve page. `cu_section.html` and `cu_part.js` are the close-up. `data/cu.json` (3.9 MB) holds
-  the close-up's prebuilt head, traces and iris bake.
-- `python3 live/build.py` writes `live/index.html`, one self-contained 4 MB file that opens offline.
+- `page.html` is the eye solve page. `cu_section.html` and `cu_part.js` are the close-up. `data/` holds the close-up's
+  prebuilt head, traces and iris bake in files under 1 MB each: `cu_head.json`, `cu_skin.json` and `cu_eye.json` (points as
+  16-bit integers at 0.001 mm), and the trace and iris bake as JPEG and PNG files. `python3 live/pack_cu.py CU.json`
+  writes them from the trace build's single cu.json.
+- `python3 live/build.py` writes `live/index.html` (0.1 MB). The page fetches `data/` from beside it, so serve the folder
+  (any static server, or publish index.html with its data/ folder as one multi-file page); it does not open from disk.
 - `live/tests/` holds headless checks (Playwright with SwiftShader). Serve the folder with
   `cd live && python3 -m http.server 8765`, then run, for example, `node tests/cu1.js`. The checks write screenshots
   to /tmp.
