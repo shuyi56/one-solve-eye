@@ -1,0 +1,13 @@
+const {chromium}=require('playwright');
+(async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});const p=await b.newPage({viewport:{width:1100,height:900}});
+const errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error'||m.type()==='warning')errs.push(m.text())});
+await p.goto('http://localhost:8765/index.html');
+await p.evaluate(()=>document.getElementById('cuSec').scrollIntoView());
+await p.waitForFunction(()=>__eye.cu&&__eye.cu.st.ready,null,{timeout:60000});await p.waitForTimeout(1500);
+console.log(JSON.stringify(await p.evaluate(()=>({calib:__eye.cu.st.calib,kI:__eye.cu.st.kI,rest:__eye.cu.rest,ms:__eye.cu.st.ms}))));
+const shot=async n=>{const d=await p.evaluate(()=>document.getElementById('cuCv').toDataURL('image/png'));require('fs').writeFileSync(n,Buffer.from(d.split(',')[1],'base64'))};
+await shot('/tmp/cu_live.png');
+await p.click('[data-cu=traced]');await p.waitForTimeout(400);await shot('/tmp/cu_traced.png');
+await p.click('[data-cu=unfold]');await p.waitForTimeout(600);await shot('/tmp/cu_unfold.png');
+console.log(await p.evaluate(()=>document.getElementById('cuHud').textContent));
+console.log([...new Set(errs)].join('\n').slice(0,3000));await b.close()})();

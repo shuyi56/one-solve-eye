@@ -189,6 +189,20 @@ The upper peak sits toward the ear (measured: 0.35 mm toward the nose), the lowe
 (measured: toward the ear), and the inner run is 8.9 mm (measured: 6 to 6.5). The solve does not model the cornea's bulge
 under the lid or the lid's thickness.
 
+## Live page
+
+[`live/`](live/) is the source of the [Live eye solve](https://claude.ai/artifact/YXJp4evgV4bvfXKSHq9wzL) page. It runs
+the same model in the browser: the lid circles from one table of edge height against turn, gaze and blinks, squint and
+wide open, lashes and creases from the lid edges, a ray-traced view, and a close-up of a traced head (live view, the
+trace itself, a 3D unfold and crying on the eye).
+
+- `page.html` is the eye solve page. `cu_section.html` and `cu_part.js` are the close-up. `data/cu.json` (3.9 MB) holds
+  the close-up's prebuilt head, traces and iris bake.
+- `python3 live/build.py` writes `live/index.html`, one self-contained 4 MB file that opens offline.
+- `live/tests/` holds headless checks (Playwright with SwiftShader). Serve the folder with
+  `cd live && python3 -m http.server 8765`, then run, for example, `node tests/cu1.js`. The checks write screenshots
+  to /tmp.
+
 ### Run
 
 ```
