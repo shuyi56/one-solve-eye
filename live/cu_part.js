@@ -4,15 +4,17 @@
 // this page's lid solve, turns the ball with the gaze, and colours each point with the ray the trace sent to that
 // point at rest, times the change in its own lighting (one light, the trace's). Points the trace never saw fall back
 // to the trace's average colour for their part.
-const CU=(()=>{
-const el=document.getElementById('cuData');if(!el)return null;
+// the data comes in files under 1 MB each (pack_cu.py): the meshes as 16-bit points, the trace as its own images
+let CU=null;
+const cuBuild=D=>{
 const sec=document.getElementById('cuSec'),cvs=document.getElementById('cuCv'),hud=document.getElementById('cuHud');
 const g2=cvs.getContext('webgl2',{antialias:true,preserveDrawingBuffer:true});
 if(!g2){hud.textContent='This browser has no WebGL2, so only the traced picture shows.';}
-const D=JSON.parse(el.textContent),M=D.meta;
-const f32=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Float32Array(u.buffer)};
-const u32=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Uint32Array(u.buffer)};
-const img=(s,t)=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src='data:image/'+t+';base64,'+s});
+const M=D.meta;
+const bytes=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer};
+const f32=s=>{if(typeof s==='string')return new Float32Array(bytes(s));const q=new Int16Array(bytes(s.d)),o=new Float32Array(q.length);for(let i=0;i<q.length;i++)o[i]=q[i]*s.s;return o};
+const u32=s=>typeof s==='string'?new Uint32Array(bytes(s)):Uint32Array.from(new Uint16Array(bytes(s.d)));
+const img=(s,t)=>new Promise((r,j)=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>j(new Error('image '+String(s).slice(0,40)));i.src=/\.(jpg|png)$/.test(s)?CU_DATA+s:'data:image/'+t+';base64,'+s});
 // the eye's own frame: z along its axis, x toward the ear (+x here), y up
 const AX=M.AX,ex0=nrm(sub([1,0,0],mul(AX,AX[0]))),ey0=cross(AX,ex0);
 const toE=p=>[dot(p,ex0),dot(p,ey0),dot(p,AX)],R=M.R,k=R/R0;
@@ -23,7 +25,7 @@ const tOf=p=>{const nn=nrm(cross(uE,sub(p,ENe)));let t=Math.atan2(dot(nn,vE),dot
 const med=a=>{const s=[...a].sort((x,y)=>x-y);return s[s.length>>1]};
 const tU0=med(M.wetU.map(p=>tOf(toE(p)))),tL0=med(M.wetL.map(p=>tOf(toE(p))));
 const yU0=yAt(pencil(ENe,EXe,tU0,R,80)),yL0=yAt(pencil(ENe,EXe,tL0,R,80));
-const tUr=lookup(tab,yU0),tLr=lookup(tab,yL0),apex=R+.65*k,shut=SHUT*k;
+const tUr=lookup(tab,yU0),tLr=lookup(tab,yL0),apex=R+1.154*k,shut=SHUT*k;
 // which way a turn of the plane turns its points about the corner line (world frame)
 const uW=nrm(sub(M.EX,M.EN)),fromE=v=>add(add(mul(ex0,v[0]),mul(ey0,v[1])),mul(AX,v[2]));
 const nnAt=t=>fromE(add(mul(wE,Math.cos(t)),mul(vE,Math.sin(t))));
@@ -390,7 +392,7 @@ cvs.addEventListener('pointermove',ev=>{const[x,y]=pt(ev);
   // the pointer on a screen 150 mm away, the picture spanning 600 x 400 mm of it
   const yl=clamp(Math.atan2(x*300,P.dist)/D2R,-44.4,44.8),pp=clamp(Math.atan2(y*200,P.dist)/D2R,-46.7,27.7);st.ptr=[yl,pp]});
 cvs.addEventListener('pointerleave',()=>{st.ptr=null});
-cvs.addEventListener('pointerdown',ev=>{const[x,y]=pt(ev);if(st.mode==='unfold'){st.drag=[x,y,...st.orb];cvs.setPointerCapture(ev.pointerId)}else E.forEach(e=>blink(e,.1,0,.2))});
+cvs.addEventListener('pointerdown',ev=>{const[x,y]=pt(ev);if(st.mode==='unfold'){st.drag=[x,y,...st.orb];cvs.setPointerCapture(ev.pointerId)}else E.forEach(e=>blink(e,.076,.058,.438))});
 cvs.addEventListener('pointerup',()=>{st.drag=null});
 document.querySelectorAll('[data-cu]').forEach(b=>b.addEventListener('click',()=>{st.mode=b.dataset.cu;document.querySelectorAll('[data-cu]').forEach(c=>c.setAttribute('aria-pressed',c===b));
   document.getElementById('cuUnfold').style.display=st.mode==='unfold'?'':'none';st.dirty=true}));
@@ -400,4 +402,11 @@ document.getElementById('cuWire').addEventListener('click',e=>{st.wire=!st.wire;
 const go=()=>init().catch(e=>{hud.textContent='Close-up failed to load: '+e.message;console.error(e)});
 ('requestIdleCallback' in window)?requestIdleCallback(go,{timeout:800}):setTimeout(go,50);
 return{st,M,tear:TEAR,useSource,SRC,frame:frameCU,rest:{tU0,tL0,yU0,yL0,sgn},gl,lidState,uW};
-})();
+};
+const CU_DATA='data/';
+(async()=>{try{
+  const get=n=>fetch(CU_DATA+n).then(r=>{if(!r.ok)throw new Error(n+' '+r.status);return r.json()});
+  const[h,skin,eye]=await Promise.all(['cu_head.json','cu_skin.json','cu_eye.json'].map(get));
+  const D=Object.assign({skin,eye},h,h.images);delete D.images;
+  CU=cuBuild(D);if(window.__eye)window.__eye.cu=CU;
+}catch(e){const hd=document.getElementById('cuHud');if(hd)hd.textContent='Close-up failed to load: '+e.message;console.error(e)}})();

@@ -99,7 +99,7 @@ From the geometry alone:
   - a camera ray meets the ball in one quadratic, |o + s d − c|² = R²;
   - the hit point x shows the white or iris only if it lies between the two lid planes, n_up · x < d_up and
     n_low · x > d_low (two dot products); otherwise the ray has hit lid skin;
-  - the cornea is a second sphere (radius 7.7 mm, Gullstrand), so the bend to the iris is one more quadratic and
+  - the cornea is a second sphere (radius 7.8 mm; Gullstrand's is 7.7), meeting the ball at the limbus, so the bend to the iris is one more quadratic and
     Snell's law;
   - the iris is a flat ring: one ray-plane test and a radius check, and the pupil's size enters by pulling the hit
     radius back through the map above, r = a − (a − r')(a − p)/(a − p'), so a pupil change rewrites no texture;
@@ -155,7 +155,7 @@ The same geometry reads as the order in which the eye is built.
 
 ## Code
 
-The whole solver is [`eye.py`](eye.py): 86 lines, numpy only. It holds the circle per lid, the three searches, the lid table cached per corner pair, and the blink and gaze lookup.
+The whole solver is [`eye.py`](eye.py): 102 lines, numpy only. It holds the circle per lid, the three searches, the lid table cached per corner pair, and the blink and gaze lookup.
 
 ### Input
 
@@ -179,6 +179,16 @@ that the edge lengths are 35.91, 31.47 and 31.93 mm. It also checks that the edg
 
 - **Speed:** points are mapped back to 3D in one array operation. That takes the solve from 6.3 s to 1.0 s, with the
   same edges.
+- **Cornea apex:** the apex sits 13.38 mm ahead of the ball's centre, where a 7.8 mm cornea meets the ball at the
+  5.86 mm limbus (white-to-white 11.71 mm, PubMed 15778595). It was 12.88, which put the limbus at 4.74 mm, 19% small.
+  The apex sets the pupil's height under gaze, so the upper lid now rises 3.9% more per degree of upward gaze (0.13 mm
+  more at 15° up). The vertical centre of rotation, measured at 12.5 ± 1.3 mm behind the apex (PMC9303901), lies within
+  its spread of the ball's centre either way. The solve itself does not use the apex: the open edges are unchanged.
+- **Blink curve:** a blink now starts and ends at rest: a minimum-jerk close over 76 ms, 58 ms shut, then a fast damped
+  rise carrying 75% of the opening and a slow tail, open again at 438 ms (Kwon et al. 2013, voluntary blinks filmed at
+  600 fps, PubMed 23760297). Peak speeds are 243 mm/s closing and 157 opening on a 9.83 mm aperture, as measured. The
+  first version's quarter sines (100 and 200 ms, Evinger 1991) started and stopped at full speed and peaked at 121 and
+  61 mm/s; the 75% share is guessed. `blink(s)` gives the amount shut at s seconds.
 - **Blink fix:** past about 88% of a blink, the upper lid's target falls below the corner line, where its own branch
   cannot reach. In the original it stopped at -3.15 mm and the eye never shut (a 1 mm gap). Here it moves onto the
   lower branch, the shut seam's own, and meets the lower lid.
@@ -196,9 +206,12 @@ the same model in the browser: the lid circles from one table of edge height aga
 wide open, lashes and creases from the lid edges, a ray-traced view, and a close-up of a traced head (live view, the
 trace itself, a 3D unfold and crying on the eye).
 
-- `page.html` is the eye solve page. `cu_section.html` and `cu_part.js` are the close-up. `data/cu.json` (3.9 MB) holds
-  the close-up's prebuilt head, traces and iris bake.
-- `python3 live/build.py` writes `live/index.html`, one self-contained 4 MB file that opens offline.
+- `page.html` is the eye solve page. `cu_section.html` and `cu_part.js` are the close-up. `data/` holds the close-up's
+  prebuilt head, traces and iris bake in files under 1 MB each: `cu_head.json`, `cu_skin.json` and `cu_eye.json` (points as
+  16-bit integers at 0.001 mm), and the trace and iris bake as JPEG and PNG files. `python3 live/pack_cu.py CU.json`
+  writes them from the trace build's single cu.json.
+- `python3 live/build.py` writes `live/index.html` (0.1 MB). The page fetches `data/` from beside it, so serve the folder
+  (any static server, or publish index.html with its data/ folder as one multi-file page); it does not open from disk.
 - `live/tests/` holds headless checks (Playwright with SwiftShader). Serve the folder with
   `cd live && python3 -m http.server 8765`, then run, for example, `node tests/cu1.js`. The checks write screenshots
   to /tmp.

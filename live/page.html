@@ -79,7 +79,7 @@ a{color:var(--acc)}
 <li><b>The lids.</b> Each edge is a circle on the ball through the two corners, its plane turned about the corner line (eye.py's solve). One table of edge height against turn holds both lids. This page's lids match the stored solve to 0.001 mm at the upper peak, lower low point and shut line.</li>
 <li><b>Default eye.</b> Upper lid 3.65 mm and lower lid 5.63 mm from the pupil, opening 25.6 mm, inner corners 33.1 mm apart (PMC10371930). Eyeball 24.5 mm long (women 24.2 ± 1.5, PMC6882604). Corner tilt 3.5° (0 to 7 normal).</li>
 <li><b>Eye movement.</b> Limits up 27.7°, down 46.7°, toward the nose 44.4°, toward the ear 44.8°. Quick eye jumps take 21 ms + 2.2 ms per degree (the saccade main sequence). The upper lid follows the eye's height one to one (Becker and Fuchs 1988). The lower lid follows at 0.4, a guess.</li>
-<li><b>Blinks.</b> Down in 100 ms, up in 200 ms (Evinger 1991). About 17 a minute at rest, so one every 2 to 6 s here. Slow blink and wink timings are guesses.</li>
+<li><b>Blinks.</b> Shut in 76 ms from rest (a minimum-jerk close), held 58 ms, open in 438 ms: a fast damped rise, then a slow tail (Kwon 2013, voluntary blinks filmed at 600 fps; peaks 243 and 157 mm/s). About 17 a minute at rest, so one every 2 to 6 s here. Slow blink and wink timings are guesses.</li>
 <li><b>Shut line.</b> The lids meet 4.06 mm below the pupil centre. That it moves with the lower lid when the eye looks up or down is a guess, so the lids still meet in a blink at any gaze.</li>
 <li><b>Squint and wide open.</b> Squint: upper lid down 1.5 mm, lower up 2.0 (the crease model). Wide open: upper up 2.0, lower down 0.6, a guess.</li>
 <li><b>Lashes.</b> They grow on the seam, where the two lids were fused on the ball before birth (the eye paper, PMC5102278). So each lash is a fixed point of the edge, at a fixed share of its length, read once from the shut line, and none grow between the tear duct and the inner corner. 125 upper and 78 lower. Length 0.35 × the eye's width (Amador 2015), tapering with the opening, lower × 0.65. They leave along the lid, lift 60° and curl 50° away from the opening (guessed angles). They ride the lid edge, so they turn as it moves and mirror across the shut line. The paper's check: the upper tips point 14° up at rest and 31° looking 15° up.</li>
@@ -170,7 +170,7 @@ function rebuild(){
   const en=corner(m[0]-h*c,m[1]-h*s,OFF_EN),ex=corner(m[0]+h*c,m[1]+h*s,OFF_EX),key=[...en,...ex,R].map(v=>v.toFixed(3)).join();
   let tab=TABS.get(key),ms=0;if(!tab){const t0=performance.now();tab=lidTable(en,ex,R);ms=performance.now()-t0;TABS.set(key,tab);if(TABS.size>60)TABS.delete(TABS.keys().next().value);document.getElementById('hTab').textContent=ms.toFixed(1)+' ms'}
   const u=nrm(sub(ex,en)),mm=mul(add(en,ex),.5),v=nrm(sub(mm,mul(u,dot(u,mm)))),w=cross(u,v);
-  G={R,k,en,ex,tab,shut:SHUT*k,apex:R+.65*k,iris:P.iris/2,pupil:P.pupil/2,u,v,w,lax:len(sub(ex,en)),zmin:Math.min(en[2],ex[2])-.5};
+  G={R,k,en,ex,tab,shut:SHUT*k,apex:R+1.154*k,iris:P.iris/2,pupil:P.pupil/2,u,v,w,lax:len(sub(ex,en)),zmin:Math.min(en[2],ex[2])-.5};
   // lashes sit on the seam (the paper): follicles form along the fused edge, where the lids met on the ball, so each lash is a
   // fixed point of the edge, at a fixed share of its length. The seam's on-ball span is read once from the shut line.
   const Sx=pencil(en,ex,lookup(tab,G.shut),R,200),cl=[0];for(let i=1;i<Sx.length;i++)cl.push(cl[i-1]+len(sub(Sx[i],Sx[i-1])));
@@ -183,15 +183,18 @@ const mk=side=>({side,yaw:0,pit:0,sac:null,ev:[],mod:{u:0,l:0,sq:0},r0:.365,drop
 const E=[mk(-1),mk(1)]; // screen left eye (mirrored), screen right eye
 let ptr=null,hold=null,dartT=0,dartG=[0,0],nextBlink=2,now=0;
 const blink=(e,d,hd,u)=>e.ev.push({t0:now,d,h:hd,u});
+// how far shut s seconds into a blink: minimum-jerk close from rest, hold, then a damped rise (75%) and a slow tail, ending open (Kwon 2013, eye.py blink())
+const shutAt=(s,v)=>{if(s<v.d){const c=s/v.d;return c*c*c*(10-15*c+6*c*c)}if(s<v.d+v.h)return 1;
+  const k=v.u/.438,t1=.019175*k,t2=.20658*k,op=x=>.75*(1-(1+x/t1)*Math.exp(-x/t1))+.25*(1-Math.exp(-x/t2));return 1-op(Math.min(s-v.d-v.h,v.u))/op(v.u)};
 document.getElementById('moves').onclick=ev=>{const a=ev.target.dataset.a;if(!a)return;
-  if(a==='blink')E.forEach(e=>blink(e,.1,0,.2));if(a==='slow')E.forEach(e=>blink(e,.3,.25,.5));if(a==='winkL')blink(E[0],.15,.18,.25);if(a==='winkR')blink(E[1],.15,.18,.25)};
+  if(a==='blink')E.forEach(e=>blink(e,.076,.058,.438));if(a==='slow')E.forEach(e=>blink(e,.3,.25,.5));if(a==='winkL')blink(E[0],.15,.18,.25);if(a==='winkR')blink(E[1],.15,.18,.25)};
 for(const id of['holds','looks'])document.getElementById(id).addEventListener('click',ev=>{const b=ev.target,t=b.dataset.t,l=b.dataset.l;
   if(t){T[t]=!T[t];if(t==='squint'&&T.squint)T.wide=false;if(t==='wide'&&T.wide)T.squint=false;if(t==='dart'&&T.dart)T.track=false;if(t==='track'&&T.track)T.dart=false;syncT()}
   if(l)hold={g:{up:[0,22],down:[0,-35],left:[-30,0],right:[30,0]}[l],until:now+1.6}});
 function syncT(){document.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',T[b.dataset.t]))}
 const stage=document.getElementById('stage'),cv=document.getElementById('cv'),cx=cv.getContext('2d');
 addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect();ptr=[e.clientX-r.left,e.clientY-r.top]});
-stage.addEventListener('pointerdown',()=>E.forEach(e=>blink(e,.1,0,.2)));
+stage.addEventListener('pointerdown',()=>E.forEach(e=>blink(e,.076,.058,.438)));
 
 let W=0,H=0,S=1,DPR=1;
 function size(){DPR=Math.min(2,devicePixelRatio||1);W=stage.clientWidth;H=Math.round(W*.5);cv.width=W*DPR;cv.height=H*DPR;cv.style.height=H+'px';S=W/112}
@@ -214,7 +217,7 @@ function step(e,dt){
     if(a>1.5)e.sac={t0:now,d:(21+2.2*a)/1000,fr:[e.yaw,e.pit],to:[ty,tp]}; // a quick jump on the main sequence
     else{const q=1-Math.exp(-dt/.08);e.yaw+=(ty-e.yaw)*q;e.pit+=(tp-e.pit)*q}} // slow follow
   let b=0;e.ev=e.ev.filter(v=>{const s=now-v.t0;if(s>v.d+v.h+v.u)return false;
-    b=Math.max(b,s<v.d?Math.sin(Math.PI/2*s/v.d):s<v.d+v.h?1:Math.cos(Math.PI/2*(s-v.d-v.h)/v.u));return true});
+    b=Math.max(b,shutAt(s,v));return true});
   const q=1-Math.exp(-dt/.12),m=e.mod;
   m.sq+=((T.cry?.8:0)-m.sq)*(1-Math.exp(-dt/.5));
   m.u+=((T.squint?-1.5:T.wide?2:0)-m.sq-m.u)*q;m.l+=((T.squint?2:T.wide?-.6:0)+.6*m.sq-m.l)*q;
@@ -572,7 +575,7 @@ let last=performance.now(),acc={s:0,f:0,n:0},shown=0;
 window.__eye={backend:()=>gpu?'webgpu':gl?'webgl':'none',setRS:r=>{RS=r;FIXRS=true},glMs:()=>glMs,stats:{},P:()=>P,T,E,G:()=>G,lashes,look:(g,s)=>{hold={g,until:now+s}},show:e=>{const C=arch(e.U,P.crease*G.k,true),yu=yAt(e.U);return P.crease*G.k-.5*P.fold*Math.max(0,yu-G.shut)}};
 function frame(t){
   const dt=Math.min(.05,(t-last)/1000);last=t;now=t/1000;
-  if(T.auto&&now>nextBlink){E.forEach(e=>blink(e,.1,0,.2));nextBlink=now+2+Math.random()*4}
+  if(T.auto&&now>nextBlink){E.forEach(e=>blink(e,.076,.058,.438));nextBlink=now+2+Math.random()*4}
   const t0=performance.now();for(const e of E)step(e,dt);const t1=performance.now();
   cx.setTransform(DPR,0,0,DPR,0,0);
   if(T.rtx&&gpu){glc.style.display='none';gpu.cvs.style.display='';gpuFrame(traceVals());cx.clearRect(0,0,W,H)}
